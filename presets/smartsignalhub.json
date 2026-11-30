@@ -1,0 +1,22 @@
+{
+  "name": "SmartSignalHub",
+  "brand_name": "SMARTSIGNALHUB",
+  "website": "sandro-abashishvili.de/Bitcoin-Live-Signals",
+  "logo_path": "",
+  "format": "9:16",
+  "language": "en-US",
+  "voice": "en-US-AndrewNeural",
+  "speech_rate": "+4%",
+  "subtitles": true,
+  "music_path": "",
+  "music_volume": 0.0,
+  "theme": {
+    "bg_top": "#070D19",
+    "bg_bottom": "#0F1E36",
+    "accent": "#10B981",
+    "accent_secondary": "#38BDF8",
+    "card_bg": "#091120",
+    "text_primary": "#F8FAFC",
+    "text_secondary": "#94A3B8"
+  }
+}

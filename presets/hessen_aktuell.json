@@ -1,0 +1,22 @@
+{
+  "name": "Hessen Aktuell",
+  "brand_name": "HESSEN AKTUELL",
+  "website": "sandro-abashishvili.de/hessen-aktuell",
+  "logo_path": "/home/sandro/portfolio_projects/hessen_aktuell/shared/assets/brand/icon-512.png",
+  "format": "9:16",
+  "language": "de-DE",
+  "voice": "de-DE-ConradNeural",
+  "speech_rate": "+4%",
+  "subtitles": true,
+  "music_path": "",
+  "music_volume": 0.0,
+  "theme": {
+    "bg_top": "#0B1324",
+    "bg_bottom": "#111F38",
+    "accent": "#E11D48",
+    "accent_secondary": "#38BDF8",
+    "card_bg": "#0B1220",
+    "text_primary": "#F8FAFC",
+    "text_secondary": "#CBD5E1"
+  }
+}

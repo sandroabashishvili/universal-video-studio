@@ -1,0 +1,22 @@
+{
+  "name": "CHECKPOINT Kassel",
+  "brand_name": "CHECKPOINT KASSEL",
+  "website": "checkpoint-kassel.de",
+  "logo_path": "",
+  "format": "9:16",
+  "language": "de-DE",
+  "voice": "de-DE-ConradNeural",
+  "speech_rate": "+5%",
+  "subtitles": true,
+  "music_path": "",
+  "music_volume": 0.0,
+  "theme": {
+    "bg_top": "#111318",
+    "bg_bottom": "#1F2430",
+    "accent": "#F59E0B",
+    "accent_secondary": "#EF4444",
+    "card_bg": "#11141C",
+    "text_primary": "#FFFFFF",
+    "text_secondary": "#D1D5DB"
+  }
+}
