@@ -32,6 +32,32 @@ def main() -> int:
     p_hessen.add_argument("--no-render", action="store_true", help="Only generate scenes JSON")
     p_hessen.add_argument("--threads", type=int, default=6)
 
+    p_anim = sub.add_parser(
+        "hessen-animated",
+        help="Full 100% local animated reel: Ollama script + GTX 1070 AI art + Piper voice + Remotion",
+    )
+    p_anim.add_argument("--date", default=None, help="YYYY-MM-DD (default: latest)")
+    p_anim.add_argument("--count", type=int, default=3)
+    p_anim.add_argument("--format", choices=["9:16", "16:9", "1:1"], default="9:16")
+    p_anim.add_argument("--voice", default="piper:thorsten_emotional")
+    p_anim.add_argument("--model", default=None, help="Override Ollama model name")
+    p_anim.add_argument("--steps", type=int, default=20, help="Stable Diffusion steps")
+    p_anim.add_argument("--keep-stage", action="store_true")
+
+    p_from = sub.add_parser(
+        "from-json",
+        help="Generate & render 100% local animated video from ANY news_items_*.json (auto-detects language & brand)",
+    )
+    p_from.add_argument("json_path", type=Path, help="Path to any news_items_*.json file")
+    p_from.add_argument("--preset", default="auto", help="Preset name or 'auto' (default: auto)")
+    p_from.add_argument("--lang", default="auto", choices=["auto", "de", "en"], help="Language or 'auto' from file")
+    p_from.add_argument("--count", type=int, default=3)
+    p_from.add_argument("--format", choices=["9:16", "16:9", "1:1"], default="9:16")
+    p_from.add_argument("--voice", default="auto", help="Piper voice ID or 'auto'")
+    p_from.add_argument("--model", default=None, help="Override Ollama model")
+    p_from.add_argument("--steps", type=int, default=20)
+    p_from.add_argument("--keep-stage", action="store_true")
+
     args = parser.parse_args()
 
     if args.command == "render":
@@ -63,6 +89,38 @@ def main() -> int:
         if result.srt_path:
             print(f"SRT: {result.srt_path}")
         print(f"METADATA: {result.metadata_path}")
+        return 0
+
+    if args.command == "hessen-animated":
+        from engine.remotion_pipeline import run_full_local_hessen_reel
+
+        out_mp4 = run_full_local_hessen_reel(
+            day_iso=args.date,
+            count=args.count,
+            fmt=args.format,
+            voice_id=args.voice,
+            ollama_model=args.model,
+            image_steps=args.steps,
+            keep_stage_files=args.keep_stage,
+        )
+        print(f"ANIMATED_VIDEO_OK: {out_mp4}")
+        return 0
+
+    if args.command == "from-json":
+        from engine.remotion_pipeline import run_animated_from_json
+
+        out_mp4 = run_animated_from_json(
+            json_path=args.json_path,
+            preset_name=args.preset,
+            lang=args.lang,
+            count=args.count,
+            fmt=args.format,
+            voice_id=args.voice,
+            ollama_model=args.model,
+            image_steps=args.steps,
+            keep_stage_files=args.keep_stage,
+        )
+        print(f"ANIMATED_VIDEO_OK: {out_mp4}")
         return 0
 
     return 1

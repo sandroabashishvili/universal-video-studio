@@ -109,7 +109,7 @@ def _render_single_scene(
         )
 
     cmd += ["-loop", "1", "-t", f"{scene_dur:.3f}", "-i", str(overlay_png)]
-    cmd += ["-i", str(voice_mp3)]
+    cmd += ["-i", str(synth.audio_path)]
 
     sub_filter = ""
     final_v_label = "comp"
