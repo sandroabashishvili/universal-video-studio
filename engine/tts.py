@@ -129,7 +129,7 @@ async def _synthesize_async(text: str, voice: str, rate: str, audio_path: Path) 
 
 def synthesize_scene_voice(text: str, voice: str, rate: str, audio_path: Path) -> SynthesisResult:
     cleaned = _clean_text_for_tts(text)
-    if voice.startswith("piper:") and cleaned:
+    if (voice.startswith("piper:") or voice.startswith("kokoro:")) and cleaned:
         from .tts_local import synthesize_local_piper
 
         return synthesize_local_piper(cleaned, audio_path=audio_path, voice_id=voice)

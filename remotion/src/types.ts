@@ -38,6 +38,8 @@ export type ReelProps = {
   dateLabel: string;
   website: string;
   logoFile: string; // relative path inside public/
+  coverHook?: string; // punchy 3-6 word cover headline for Thumbnail & Frame 0
+  showSubtitles?: boolean;
   fps: number;
   width: number;
   height: number;

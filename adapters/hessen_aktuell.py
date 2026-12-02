@@ -104,61 +104,93 @@ def _is_generic_stub(item: dict) -> bool:
     return False
 
 
-def _select_diverse_news(items: list[dict], count: int = 3) -> list[dict]:
+def _is_police_item(item: dict) -> bool:
+    topic = (item.get("topic") or "").strip().lower()
+    src = (item.get("source_name") or "").strip().lower()
+    family = (item.get("source_family") or "").strip().lower()
+    title = (item.get("title") or "").strip().upper()
+    if topic == "police" or "polizei" in src or "police" in family:
+        return True
+    if title.startswith(("POL-", "BPOL-")):
+        return True
+    return False
+
+
+def _select_diverse_news(
+    items: list[dict],
+    count: int = 3,
+    exclude_keys: set[str] | None = None,
+    max_police: int = 1,
+) -> list[dict]:
+    from engine.history import item_dedup_keys
+
     real_items = [it for it in items if not _is_generic_stub(it)]
     pool = real_items if len(real_items) >= count else items
 
-    # Prefer rich summaries, recent published_date, diverse cities & topics
-    def score(it: dict) -> tuple[int, int, str]:
+    if exclude_keys:
+        unseen = [it for it in pool if not (item_dedup_keys(it) & exclude_keys)]
+        if len(unseen) >= count:
+            pool = unseen
+        elif unseen:
+            # Put unseen items first, keep seen ones only as last-resort backfill
+            seen_fallback = [it for it in pool if it not in unseen]
+            pool = unseen + seen_fallback
+
+    # Prefer rich summaries, practical citizen news, recent published_date, non-police first
+    def score(it: dict) -> tuple[int, int, int, int, str]:
+        is_unseen = 1 if (not exclude_keys or not (item_dedup_keys(it) & exclude_keys)) else 0
         summary = (it.get("summary") or "").strip()
         title = (it.get("title") or "").strip()
         good_summary = 1 if len(summary) >= 75 else 0
-        # Slight boost for practical citizen news
-        practical = 1 if any(k in (title + " " + summary).lower() for k in ["euro", "zuschuss", "förder", "verkehr", "bahn", "schule", "stadt", "angebot", "warn", "wetter"]) else 0
-        return (good_summary, practical, it.get("published_date") or "")
+        non_police = 0 if _is_police_item(it) else 1
+        practical = 1 if any(
+            k in (title + " " + summary).lower()
+            for k in ["euro", "zuschuss", "förder", "verkehr", "bahn", "schule", "stadt", "angebot", "warn", "wetter", "kultur", "denkmal", "energie"]
+        ) else 0
+        return (is_unseen, good_summary, non_police, practical, it.get("published_date") or "")
 
     ranked = sorted(pool, key=score, reverse=True)
     chosen: list[dict] = []
     used_cities: set[str] = set()
     used_topics: set[str] = set()
     used_ids: set[str] = set()
+    police_count = 0
 
-    # Pass 1: distinct city + distinct topic
-    for it in ranked:
-        if len(chosen) >= count:
-            break
+    def can_take(it: dict, require_new_city: bool, require_new_topic: bool, enforce_police_cap: bool) -> bool:
+        iid = it.get("item_id") or it.get("title")
+        if iid in used_ids:
+            return False
+        if enforce_police_cap and _is_police_item(it) and police_count >= max_police:
+            return False
         city = (it.get("city") or "").strip().lower()
         topic = (it.get("topic") or "").strip().lower()
-        iid = it.get("item_id") or it.get("title")
-        if iid in used_ids:
-            continue
-        if city not in used_cities and topic not in used_topics:
-            chosen.append(it)
-            used_cities.add(city)
-            used_topics.add(topic)
-            used_ids.add(iid)
+        if require_new_city and city in used_cities:
+            return False
+        if require_new_topic and topic in used_topics:
+            return False
+        return True
 
-    # Pass 2: distinct city
-    for it in ranked:
-        if len(chosen) >= count:
-            break
-        city = (it.get("city") or "").strip().lower()
-        iid = it.get("item_id") or it.get("title")
-        if iid in used_ids:
-            continue
-        if city not in used_cities:
-            chosen.append(it)
-            used_cities.add(city)
-            used_ids.add(iid)
+    def take(it: dict) -> None:
+        nonlocal police_count
+        chosen.append(it)
+        used_cities.add((it.get("city") or "").strip().lower())
+        used_topics.add((it.get("topic") or "").strip().lower())
+        used_ids.add(it.get("item_id") or it.get("title"))
+        if _is_police_item(it):
+            police_count += 1
 
-    # Pass 3: top remaining
-    for it in ranked:
-        if len(chosen) >= count:
-            break
-        iid = it.get("item_id") or it.get("title")
-        if iid not in used_ids:
-            chosen.append(it)
-            used_ids.add(iid)
+    passes = [
+        (True, True, True),
+        (True, False, True),
+        (False, False, True),
+        (False, False, False),  # Last resort only if fewer than `count` non-police items exist
+    ]
+    for req_city, req_topic, cap_police in passes:
+        for it in ranked:
+            if len(chosen) >= count:
+                break
+            if can_take(it, req_city, req_topic, cap_police):
+                take(it)
 
     return chosen
 

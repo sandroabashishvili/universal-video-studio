@@ -1,0 +1,119 @@
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from engine.tts import SubtitleCue, write_srt_file
+
+
+def _build_word_karaoke_chunks(text: str, duration_sec: float, max_words: int = 5, max_chars: int = 32) -> list[dict]:
+    words = (text or "").split()
+    if not words or duration_sec <= 0.1:
+        return []
+
+    usable_start = 0.08
+    usable_dur = max(duration_sec - 0.18, 0.3)
+    weights = [max(len(w), 2) + (3 if w.endswith((".", "!", "?", ",")) else 0) for w in words]
+    total_w = sum(weights)
+
+    word_timings: list[dict] = []
+    cursor = usable_start
+    for w, wt in zip(words, weights):
+        dur = usable_dur * (wt / total_w)
+        word_timings.append(
+            {
+                "word": w,
+                "startSec": round(cursor, 3),
+                "endSec": round(cursor + dur, 3),
+            }
+        )
+        cursor += dur
+
+    chunks: list[dict] = []
+    buf: list[dict] = []
+    for item in word_timings:
+        cand = " ".join([x["word"] for x in buf] + [item["word"]])
+        prev_w = buf[-1]["word"] if buf else ""
+        is_ordinal_num = bool(re.fullmatch(r"\d+\.", prev_w))
+        flush_punct = bool(buf) and (not is_ordinal_num) and prev_w.endswith((".", "!", "?", ";", ":"))
+        if buf and (len(buf) >= max_words or len(cand) > max_chars or flush_punct):
+            chunks.append(
+                {
+                    "startSec": buf[0]["startSec"],
+                    "endSec": buf[-1]["endSec"],
+                    "words": buf,
+                }
+            )
+            buf = [item]
+        else:
+            buf.append(item)
+    if buf:
+        chunks.append(
+            {
+                "startSec": buf[0]["startSec"],
+                "endSec": buf[-1]["endSec"],
+                "words": buf,
+            }
+        )
+    return chunks
+
+
+def _write_master_srt(remotion_scenes: list[dict], fps: int, out_srt: Path) -> Path:
+    cues: list[SubtitleCue] = []
+    cursor_sec = 0.0
+    for sc in remotion_scenes:
+        for ch in sc.get("subtitles", []):
+            words = [w["word"] for w in ch.get("words", []) if w.get("word")]
+            if not words:
+                continue
+            s = cursor_sec + float(ch.get("startSec", 0.0))
+            e = cursor_sec + float(ch.get("endSec", 0.5))
+            cues.append(SubtitleCue(start_sec=s, end_sec=max(e, s + 0.2), text=" ".join(words)))
+        cursor_sec += float(sc.get("durationFrames", 30)) / max(fps, 1)
+    return write_srt_file(cues, out_srt)
+
+
+def _write_upload_caption(
+    out_txt: Path,
+    brand_name: str,
+    date_badge: str,
+    website: str,
+    lang: str,
+    domain_style: str,
+    remotion_scenes: list[dict],
+) -> Path:
+    cards = [s for s in remotion_scenes if s.get("kind") == "card"]
+    hook = cards[0]["title"] if cards else brand_name
+    title_line = f"{hook} | {brand_name} ({date_badge})"
+    bullets = "\n".join(f"• {c['title']} ({c['source']})" for c in cards)
+
+    if lang == "de":
+        tags = (
+            "#HessenAktuell #Hessen #Kassel #Frankfurt #Wiesbaden #Nachrichten #Shorts"
+            if domain_style == "hessen"
+            else "#Nachrichten #Deutschland #Aktuell #Shorts"
+        )
+        body = (
+            f"TITEL:\n{title_line}\n\n"
+            f"BESCHREIBUNG:\n"
+            f"Die wichtigsten Meldungen vom {date_badge}:\n"
+            f"{bullets}\n\n"
+            f"Alle Details & Originalquellen: https://{website}\n\n"
+            f"{tags}\n"
+        )
+    else:
+        tags = (
+            "#Bitcoin #CryptoNews #Crypto #SmartSignalHub #Trading #Shorts #MarketUpdate"
+            if domain_style == "crypto"
+            else "#News #DailyBriefing #Shorts"
+        )
+        body = (
+            f"TITLE:\n{title_line}\n\n"
+            f"DESCRIPTION:\n"
+            f"Key stories for {date_badge}:\n"
+            f"{bullets}\n\n"
+            f"Full details & live updates: https://{website}\n\n"
+            f"{tags}\n"
+        )
+    out_txt.write_text(body, encoding="utf-8")
+    return out_txt

@@ -54,7 +54,7 @@ def wrap_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFont
             cur.append(w)
 
     # Handle remaining words if we hit max_lines - 1
-    used = sum(len(l.split()) for l in lines)
+    used = sum(len(line.split()) for line in lines)
     rem = words[used:]
     if rem:
         last_line = " ".join(rem)

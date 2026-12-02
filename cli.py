@@ -9,9 +9,9 @@ STUDIO_ROOT = Path(__file__).resolve().parent
 if str(STUDIO_ROOT) not in sys.path:
     sys.path.insert(0, str(STUDIO_ROOT))
 
-from adapters.hessen_aktuell import build_jobs_project, build_news_project
-from engine.renderer import render_project
-from engine.schema import VideoProject
+from adapters.hessen_aktuell import build_jobs_project, build_news_project  # noqa: E402
+from engine.renderer import render_project  # noqa: E402
+from engine.schema import VideoProject  # noqa: E402
 
 
 def main() -> int:
@@ -39,9 +39,11 @@ def main() -> int:
     p_anim.add_argument("--date", default=None, help="YYYY-MM-DD (default: latest)")
     p_anim.add_argument("--count", type=int, default=3)
     p_anim.add_argument("--format", choices=["9:16", "16:9", "1:1"], default="9:16")
-    p_anim.add_argument("--voice", default="piper:thorsten_emotional")
+    p_anim.add_argument("--voice", default="auto")
     p_anim.add_argument("--model", default=None, help="Override Ollama model name")
     p_anim.add_argument("--steps", type=int, default=20, help="Stable Diffusion steps")
+    p_anim.add_argument("--no-subtitles", action="store_true", help="Disable burned-in subtitles (still exports .srt)")
+    p_anim.add_argument("--ignore-history", action="store_true", help="Do not skip or record posted_history.json")
     p_anim.add_argument("--keep-stage", action="store_true")
 
     p_from = sub.add_parser(
@@ -53,9 +55,11 @@ def main() -> int:
     p_from.add_argument("--lang", default="auto", choices=["auto", "de", "en"], help="Language or 'auto' from file")
     p_from.add_argument("--count", type=int, default=3)
     p_from.add_argument("--format", choices=["9:16", "16:9", "1:1"], default="9:16")
-    p_from.add_argument("--voice", default="auto", help="Piper voice ID or 'auto'")
+    p_from.add_argument("--voice", default="auto", help="Local voice ID or 'auto'")
     p_from.add_argument("--model", default=None, help="Override Ollama model")
     p_from.add_argument("--steps", type=int, default=20)
+    p_from.add_argument("--no-subtitles", action="store_true", help="Disable burned-in subtitles (still exports .srt)")
+    p_from.add_argument("--ignore-history", action="store_true", help="Do not skip or record posted_history.json")
     p_from.add_argument("--keep-stage", action="store_true")
 
     args = parser.parse_args()
@@ -101,6 +105,8 @@ def main() -> int:
             voice_id=args.voice,
             ollama_model=args.model,
             image_steps=args.steps,
+            show_subtitles=not args.no_subtitles,
+            ignore_history=args.ignore_history,
             keep_stage_files=args.keep_stage,
         )
         print(f"ANIMATED_VIDEO_OK: {out_mp4}")
@@ -118,6 +124,8 @@ def main() -> int:
             voice_id=args.voice,
             ollama_model=args.model,
             image_steps=args.steps,
+            show_subtitles=not args.no_subtitles,
+            ignore_history=args.ignore_history,
             keep_stage_files=args.keep_stage,
         )
         print(f"ANIMATED_VIDEO_OK: {out_mp4}")

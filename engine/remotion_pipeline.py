@@ -16,6 +16,8 @@ from adapters.hessen_aktuell import (
     _select_diverse_news,
     _truncate_sentences,
 )
+from engine.captions import _build_word_karaoke_chunks, _write_master_srt, _write_upload_caption
+from engine.history import item_dedup_keys, load_seen_keys, record_posted_items
 from engine.image_gen import generate_images_batch
 from engine.schema import DEFAULT_OUTPUT_ROOT, FORMAT_DIMENSIONS, STUDIO_ROOT, load_preset
 from engine.scriptwriter import detect_language_from_items, rewrite_news_to_script
@@ -56,11 +58,21 @@ def _is_promo_pr(item: dict[str, Any]) -> bool:
     return any(k in blob for k in _PROMO_KEYWORDS)
 
 
-def _select_generic_news(items: list[dict[str, Any]], count: int = 3) -> list[dict[str, Any]]:
+def _select_generic_news(
+    items: list[dict[str, Any]],
+    count: int = 3,
+    exclude_keys: set[str] | None = None,
+) -> list[dict[str, Any]]:
     non_promo = [it for it in items if not _is_promo_pr(it)]
     pool = non_promo if len(non_promo) >= count else items
 
-    def score(it: dict[str, Any]) -> tuple[int, int, str]:
+    if exclude_keys:
+        unseen = [it for it in pool if not (item_dedup_keys(it) & exclude_keys)]
+        if len(unseen) >= count:
+            pool = unseen
+
+    def score(it: dict[str, Any]) -> tuple[int, int, int, str]:
+        is_unseen = 1 if (not exclude_keys or not (item_dedup_keys(it) & exclude_keys)) else 0
         title = (it.get("title") or "").lower()
         summary = (it.get("summary") or "").strip()
         high_signal = 1 if any(
@@ -69,7 +81,7 @@ def _select_generic_news(items: list[dict[str, Any]], count: int = 3) -> list[di
         ) else 0
         good_sum = 1 if len(summary) >= 60 else 0
         date_key = str(it.get("date") or it.get("published_date") or "")
-        return (high_signal, good_sum, date_key)
+        return (is_unseen, high_signal, good_sum, date_key)
 
     ranked = sorted(pool, key=score, reverse=True)
     chosen: list[dict[str, Any]] = []
@@ -98,54 +110,183 @@ def _infer_preset_and_domain(json_path: Path, preset_arg: str) -> tuple[str, str
     return "hessen_aktuell", "general"
 
 
-def _build_word_karaoke_chunks(text: str, duration_sec: float, max_words: int = 5, max_chars: int = 32) -> list[dict]:
-    words = (text or "").split()
-    if not words or duration_sec <= 0.1:
-        return []
+def _resolve_locale_copy(
+    dt: datetime,
+    detected_lang: str,
+    domain_style: str,
+    preset: dict[str, Any],
+    resolved_preset: str,
+    selected_count: int,
+) -> dict[str, str]:
+    if detected_lang == "de":
+        date_badge = dt.strftime("%d.%m.%Y")
+        return {
+            "date_badge": date_badge,
+            "date_spoken": f"{dt.day}. {GERMAN_MONTHS[dt.month]}",
+            "intro_badge": f"TAGESÜBERBLICK · {date_badge}",
+            "intro_sub": f"{selected_count} aktuelle Meldungen",
+            "outro_badge": "MEHR INFOS",
+            "outro_title": "Alle Details & Quellen",
+            "outro_body": f"Tägliche Updates auf {preset.get('brand_name', resolved_preset)}.",
+            "source_prefix": "Quelle",
+        }
+    date_badge = dt.strftime("%b %d, %Y").upper()
+    return {
+        "date_badge": date_badge,
+        "date_spoken": f"{ENGLISH_MONTHS[dt.month]} {dt.day}",
+        "intro_badge": f"DAILY BRIEFING · {date_badge}",
+        "intro_sub": f"{selected_count} key market stories today" if domain_style == "crypto" else f"{selected_count} key stories today",
+        "outro_badge": "STAY UPDATED",
+        "outro_title": "Live Signals & Full News" if domain_style == "crypto" else "Full Stories & Sources",
+        "outro_body": f"Daily intelligence and live dashboards at {preset.get('website') or preset.get('brand_name')}.",
+        "source_prefix": "Source",
+    }
 
-    usable_start = 0.08
-    usable_dur = max(duration_sec - 0.18, 0.3)
-    weights = [max(len(w), 2) + (3 if w.endswith((".", "!", "?", ",")) else 0) for w in words]
-    total_w = sum(weights)
 
-    word_timings: list[dict] = []
-    cursor = usable_start
-    for w, wt in zip(words, weights):
-        dur = usable_dur * (wt / total_w)
-        word_timings.append(
-            {
-                "word": w,
-                "startSec": round(cursor, 3),
-                "endSec": round(cursor + dur, 3),
-            }
-        )
-        cursor += dur
+def _generate_story_images(
+    selected: list[dict[str, Any]],
+    stories_by_idx: dict[int, dict[str, Any]],
+    stage_dir: Path,
+    domain_style: str,
+    fmt: str,
+    image_steps: int,
+    seed_base: int,
+) -> None:
+    intro_prompt = (
+        "Futuristic sleek dark financial district skyline at twilight with subtle glowing emerald and cyan light reflections on glass towers, cinematic architectural photography, no text, no logos"
+        if domain_style == "crypto"
+        else "Scenic aerial view of a historic German town in Hesse at golden sunrise, soft morning mist over half-timbered roofs and green hills, editorial photography, no text"
+    )
+    img_jobs: list[tuple[str, Path]] = [(intro_prompt, stage_dir / "scene_00_intro.png")]
+    for i, item in enumerate(selected, start=1):
+        st = stories_by_idx.get(i, {})
+        img_prompt = (st.get("image_prompt") or "").strip()
+        if not img_prompt:
+            if domain_style == "crypto":
+                img_prompt = "Sleek golden metallic bitcoin sculpture on dark obsidian stone with soft emerald rim light, macro editorial photography, no text"
+            else:
+                city = item.get("city", "Hessen")
+                img_prompt = f"Modern clean German city street in {city}, warm natural daylight, European architecture, editorial photography, no text"
+        img_jobs.append((img_prompt, stage_dir / f"scene_{i:02d}_story.png"))
+    generate_images_batch(img_jobs, fmt=fmt, steps=image_steps, seed_base=seed_base)
 
-    chunks: list[dict] = []
-    buf: list[dict] = []
-    for item in word_timings:
-        cand = " ".join([x["word"] for x in buf] + [item["word"]])
-        flush_punct = bool(buf) and buf[-1]["word"].endswith((".", "!", "?", ";", ":"))
-        if buf and (len(buf) >= max_words or len(cand) > max_chars or flush_punct):
-            chunks.append(
-                {
-                    "startSec": buf[0]["startSec"],
-                    "endSec": buf[-1]["endSec"],
-                    "words": buf,
-                }
-            )
-            buf = [item]
+
+def _build_remotion_scenes(
+    selected: list[dict[str, Any]],
+    script: dict[str, Any],
+    stories_by_idx: dict[int, dict[str, Any]],
+    locale: dict[str, str],
+    preset: dict[str, Any],
+    resolved_preset: str,
+    domain_style: str,
+    resolved_voice: str,
+    stage_dir: Path,
+    run_id: str,
+    fps: int,
+) -> list[dict[str, Any]]:
+    scenes: list[dict[str, Any]] = []
+    intro_vo = (script.get("intro_voiceover") or f"Welcome to {preset.get('name')} for {locale['date_spoken']}.").strip()
+    intro_wav = synthesize_local_piper(intro_vo, stage_dir / "audio_00.wav", voice_id=resolved_voice)
+    intro_dur = max(intro_wav.duration_sec + 0.55, 3.5)
+    scenes.append(
+        {
+            "kind": "intro",
+            "badge": locale["intro_badge"],
+            "title": preset.get("name") or preset.get("brand_name") or resolved_preset,
+            "body": locale["intro_sub"],
+            "source": "",
+            "mediaFile": f"{run_id}/scene_00_intro.png",
+            "audioFile": f"{run_id}/audio_00.wav",
+            "durationFrames": math.ceil(intro_dur * fps),
+            "zoomDirection": "in",
+            "subtitles": _build_word_karaoke_chunks(intro_vo, intro_wav.duration_sec),
+        }
+    )
+
+    for i, item in enumerate(selected, start=1):
+        st = stories_by_idx.get(i, {})
+        if domain_style == "hessen":
+            city = (item.get("city") or "Hessen").strip()
+            topic_raw = (item.get("topic") or "Politics").strip()
+            topic_de = TOPIC_LABEL_DE.get(topic_raw.lower(), topic_raw.upper())
+            badge = f"{city.upper()} · {topic_de}"[:36]
         else:
-            buf.append(item)
-    if buf:
-        chunks.append(
+            src_lbl = (item.get("source") or item.get("source_name") or "MARKET").strip().upper()
+            default_badge = f"CRYPTO · {src_lbl}" if domain_style == "crypto" else src_lbl
+            badge = (st.get("badge") or default_badge).strip().upper()[:36]
+
+        headline = (st.get("headline") or item.get("title") or "").strip()
+        card_summary = _truncate_sentences(st.get("card_summary") or item.get("summary") or "", max_chars=155)
+        vo = (st.get("voiceover") or f"{headline}. {card_summary}").strip()
+        source_name = (item.get("source_name") or item.get("source") or "Verified Feed").strip()
+
+        tts_res = synthesize_local_piper(vo, stage_dir / f"audio_{i:02d}.wav", voice_id=resolved_voice)
+        dur = max(tts_res.duration_sec + 0.65, 4.5)
+        scenes.append(
             {
-                "startSec": buf[0]["startSec"],
-                "endSec": buf[-1]["endSec"],
-                "words": buf,
+                "kind": "card",
+                "badge": badge,
+                "title": headline,
+                "body": card_summary,
+                "source": f"{locale['source_prefix']}: {source_name}",
+                "imagePrompt": (st.get("image_prompt") or "").strip(),
+                "mediaFile": f"{run_id}/scene_{i:02d}_story.png",
+                "audioFile": f"{run_id}/audio_{i:02d}.wav",
+                "durationFrames": math.ceil(dur * fps),
+                "zoomDirection": "out" if i % 2 == 0 else "in",
+                "subtitles": _build_word_karaoke_chunks(vo, tts_res.duration_sec),
             }
         )
-    return chunks
+
+    outro_vo = (script.get("outro_voiceover") or locale["outro_body"]).strip()
+    outro_wav = synthesize_local_piper(outro_vo, stage_dir / "audio_99.wav", voice_id=resolved_voice)
+    outro_dur = max(outro_wav.duration_sec + 0.85, 3.8)
+    scenes.append(
+        {
+            "kind": "outro",
+            "badge": locale["outro_badge"],
+            "title": locale["outro_title"],
+            "body": locale["outro_body"],
+            "source": preset.get("website") or "",
+            "mediaFile": f"{run_id}/scene_00_intro.png",
+            "audioFile": f"{run_id}/audio_99.wav",
+            "durationFrames": math.ceil(outro_dur * fps),
+            "zoomDirection": "out",
+            "subtitles": _build_word_karaoke_chunks(outro_vo, outro_wav.duration_sec),
+        }
+    )
+    return scenes
+
+
+def _render_remotion_artifacts(
+    props_json: Path,
+    out_thumb: Path,
+    out_mp4: Path,
+    stage_dir: Path,
+    keep_stage_files: bool,
+) -> None:
+    print(f"[remotion] Rendering cover thumbnail -> {out_thumb}", flush=True)
+    try:
+        still_cmd = [
+            "npx", "remotion", "still", "src/index.ts", "ReelCover",
+            str(out_thumb), f"--props={props_json}", "--gl=egl",
+        ]
+        still_proc = subprocess.run(still_cmd, cwd=str(REMOTION_DIR))
+        if still_proc.returncode != 0:
+            print(f"[remotion] Warning: thumbnail render exited with {still_proc.returncode}", flush=True)
+
+        print(f"[remotion] Rendering animated video -> {out_mp4}", flush=True)
+        cmd = [
+            "npx", "remotion", "render", "src/index.ts", "HessenReel",
+            str(out_mp4), f"--props={props_json}",
+            "--concurrency=6", "--jpeg-quality=85", "--gl=egl",
+        ]
+        proc = subprocess.run(cmd, cwd=str(REMOTION_DIR))
+        if proc.returncode != 0:
+            raise RuntimeError(f"Remotion render failed with exit code {proc.returncode}")
+    finally:
+        if not keep_stage_files and stage_dir.exists():
+            shutil.rmtree(stage_dir, ignore_errors=True)
 
 
 def run_animated_from_json(
@@ -157,6 +298,8 @@ def run_animated_from_json(
     voice_id: str = "auto",
     ollama_model: str | None = None,
     image_steps: int = 20,
+    show_subtitles: bool = True,
+    ignore_history: bool = False,
     keep_stage_files: bool = False,
 ) -> Path:
     t_total = time.time()
@@ -181,46 +324,27 @@ def run_animated_from_json(
         dt = datetime.now()
         actual_day = dt.strftime("%Y-%m-%d")
 
+    seen_keys = set() if ignore_history else load_seen_keys(resolved_preset)
     selected = (
-        _select_diverse_news(items_all, count=count)
+        _select_diverse_news(items_all, count=count, exclude_keys=seen_keys, max_police=1)
         if domain_style == "hessen"
-        else _select_generic_news(items_all, count=count)
+        else _select_generic_news(items_all, count=count, exclude_keys=seen_keys)
     )
     if not selected:
-        raise ValueError(f"Could not select items from {src_path}")
+        raise ValueError(f"No eligible items available in {src_path}")
 
-    # Auto-detect language directly from the input file's content!
     detected_lang = detect_language_from_items(selected) if lang == "auto" else lang.lower().split("-")[0]
     resolved_voice = default_piper_voice_for_lang(detected_lang) if voice_id == "auto" else voice_id
-
-    if detected_lang == "de":
-        date_badge = dt.strftime("%d.%m.%Y")
-        date_spoken = f"{dt.day}. {GERMAN_MONTHS[dt.month]}"
-        intro_badge = f"TAGESÜBERBLICK · {date_badge}"
-        intro_sub = f"{len(selected)} aktuelle Meldungen"
-        outro_badge = "MEHR INFOS"
-        outro_title = "Alle Details & Quellen"
-        outro_body = f"Tägliche Updates auf {preset.get('brand_name', resolved_preset)}."
-        source_prefix = "Quelle"
-    else:
-        date_badge = dt.strftime("%b %d, %Y").upper()
-        date_spoken = f"{ENGLISH_MONTHS[dt.month]} {dt.day}"
-        intro_badge = f"DAILY BRIEFING · {date_badge}"
-        intro_sub = f"{len(selected)} key market stories today" if domain_style == "crypto" else f"{len(selected)} key stories today"
-        outro_badge = "STAY UPDATED"
-        outro_title = "Live Signals & Full News" if domain_style == "crypto" else "Full Stories & Sources"
-        outro_body = f"Daily intelligence and live dashboards at {preset.get('website') or preset.get('brand_name')}."
-        source_prefix = "Source"
+    locale = _resolve_locale_copy(dt, detected_lang, domain_style, preset, resolved_preset, len(selected))
 
     print(
         f"[pipeline] Input={src_path.name} | Preset={resolved_preset} | Lang={detected_lang.upper()} | Voice={resolved_voice}",
         flush=True,
     )
 
-    # 2. Local Ollama scriptwriter (unloads VRAM automatically via keep_alive=0)
     script = rewrite_news_to_script(
         selected,
-        date_spoken=date_spoken,
+        date_spoken=locale["date_spoken"],
         lang=detected_lang,
         brand_name=preset.get("name") or preset.get("brand_name") or resolved_preset,
         domain_style=domain_style,
@@ -235,108 +359,25 @@ def run_animated_from_json(
     logo_rel = ""
     logo_src = Path(preset.get("logo_path") or "")
     if logo_src.exists() and logo_src.is_file():
-        logo_dst = stage_dir / "logo.png"
-        shutil.copy2(logo_src, logo_dst)
+        shutil.copy2(logo_src, stage_dir / "logo.png")
         logo_rel = f"{run_id}/logo.png"
 
-    # 3. Local GTX 1070 AI Illustrator
-    intro_prompt = (
-        "Futuristic sleek dark financial district skyline at twilight with subtle glowing emerald and cyan light reflections on glass towers, cinematic architectural photography, no text, no logos"
-        if domain_style == "crypto"
-        else "Scenic aerial view of a historic German town in Hesse at golden sunrise, soft morning mist over half-timbered roofs and green hills, editorial photography, no text"
+    seed_base = (int(dt.strftime("%Y%m%d")) + len(resolved_preset) * 37) % 10000
+    _generate_story_images(selected, stories_by_idx, stage_dir, domain_style, fmt, image_steps, seed_base)
+
+    remotion_scenes = _build_remotion_scenes(
+        selected, script, stories_by_idx, locale, preset, resolved_preset, domain_style, resolved_voice, stage_dir, run_id, fps
     )
-    img_jobs: list[tuple[str, Path]] = [(intro_prompt, stage_dir / "scene_00_intro.png")]
-    for i, item in enumerate(selected, start=1):
-        st = stories_by_idx.get(i, {})
-        img_prompt = (st.get("image_prompt") or "").strip()
-        if not img_prompt:
-            if domain_style == "crypto":
-                img_prompt = "Sleek golden metallic bitcoin sculpture on dark obsidian stone with soft emerald rim light, macro editorial photography, no text"
-            else:
-                city = item.get("city", "Hessen")
-                img_prompt = f"Modern clean German city street in {city}, warm natural daylight, European architecture, editorial photography, no text"
-        img_jobs.append((img_prompt, stage_dir / f"scene_{i:02d}_story.png"))
-
-    generate_images_batch(img_jobs, fmt=fmt, steps=image_steps, seed_base=(int(dt.strftime("%Y%m%d")) + len(resolved_preset) * 37) % 10000)
-
-    # 4. Local Piper TTS + word-level karaoke timings
-    remotion_scenes: list[dict] = []
-
-    intro_vo = (script.get("intro_voiceover") or f"Welcome to {preset.get('name')} for {date_spoken}.").strip()
-    intro_wav = synthesize_local_piper(intro_vo, stage_dir / "audio_00.wav", voice_id=resolved_voice)
-    intro_dur = max(intro_wav.duration_sec + 0.55, 3.5)
-    remotion_scenes.append(
-        {
-            "kind": "intro",
-            "badge": intro_badge,
-            "title": preset.get("name") or preset.get("brand_name") or resolved_preset,
-            "body": intro_sub,
-            "source": "",
-            "mediaFile": f"{run_id}/scene_00_intro.png",
-            "audioFile": f"{run_id}/audio_00.wav",
-            "durationFrames": math.ceil(intro_dur * fps),
-            "zoomDirection": "in",
-            "subtitles": _build_word_karaoke_chunks(intro_vo, intro_wav.duration_sec),
-        }
-    )
-
-    for i, item in enumerate(selected, start=1):
-        st = stories_by_idx.get(i, {})
-        if domain_style == "hessen":
-            city = (item.get("city") or "Hessen").strip()
-            topic_raw = (item.get("topic") or "Politics").strip()
-            topic_de = TOPIC_LABEL_DE.get(topic_raw.lower(), topic_raw.upper())
-            default_badge = f"{city.upper()} · {topic_de}"
-        else:
-            src_lbl = (item.get("source") or item.get("source_name") or "MARKET").strip().upper()
-            default_badge = f"CRYPTO · {src_lbl}" if domain_style == "crypto" else src_lbl
-
-        badge = (st.get("badge") or default_badge).strip().upper()[:36]
-        headline = (st.get("headline") or item.get("title") or "").strip()
-        card_summary = _truncate_sentences(st.get("card_summary") or item.get("summary") or "", max_chars=155)
-        vo = (st.get("voiceover") or f"{headline}. {card_summary}").strip()
-        source_name = (item.get("source_name") or item.get("source") or "Verified Feed").strip()
-
-        tts_res = synthesize_local_piper(vo, stage_dir / f"audio_{i:02d}.wav", voice_id=resolved_voice)
-        dur = max(tts_res.duration_sec + 0.65, 4.5)
-        remotion_scenes.append(
-            {
-                "kind": "card",
-                "badge": badge,
-                "title": headline,
-                "body": card_summary,
-                "source": f"{source_prefix}: {source_name}",
-                "mediaFile": f"{run_id}/scene_{i:02d}_story.png",
-                "audioFile": f"{run_id}/audio_{i:02d}.wav",
-                "durationFrames": math.ceil(dur * fps),
-                "zoomDirection": "out" if i % 2 == 0 else "in",
-                "subtitles": _build_word_karaoke_chunks(vo, tts_res.duration_sec),
-            }
-        )
-
-    outro_vo = (script.get("outro_voiceover") or outro_body).strip()
-    outro_wav = synthesize_local_piper(outro_vo, stage_dir / "audio_99.wav", voice_id=resolved_voice)
-    outro_dur = max(outro_wav.duration_sec + 0.85, 3.8)
-    remotion_scenes.append(
-        {
-            "kind": "outro",
-            "badge": outro_badge,
-            "title": outro_title,
-            "body": outro_body,
-            "source": preset.get("website") or "",
-            "mediaFile": f"{run_id}/scene_00_intro.png",
-            "audioFile": f"{run_id}/audio_99.wav",
-            "durationFrames": math.ceil(outro_dur * fps),
-            "zoomDirection": "out",
-            "subtitles": _build_word_karaoke_chunks(outro_vo, outro_wav.duration_sec),
-        }
-    )
+    first_card = next((s for s in remotion_scenes if s.get("kind") == "card"), None)
+    cover_hook = (first_card.get("title") or "").strip() if first_card else ""
 
     props = {
         "brandName": preset.get("brand_name", resolved_preset.upper()),
-        "dateLabel": date_badge,
+        "dateLabel": locale["date_badge"],
         "website": preset.get("website", ""),
         "logoFile": logo_rel,
+        "coverHook": cover_hook,
+        "showSubtitles": show_subtitles,
         "fps": fps,
         "width": width,
         "height": height,
@@ -354,39 +395,39 @@ def run_animated_from_json(
 
     out_dir = DEFAULT_OUTPUT_ROOT / f"{resolved_preset}_animated" / actual_day
     out_dir.mkdir(parents=True, exist_ok=True)
-    out_mp4 = out_dir / f"{resolved_preset}_{actual_day}_{detected_lang}_{fmt.replace(':', 'x')}.mp4"
-    props_json = out_dir / f"{resolved_preset}_{actual_day}_{detected_lang}_props.json"
+    stem = f"{resolved_preset}_{actual_day}_{detected_lang}_{fmt.replace(':', 'x')}"
+    out_mp4 = out_dir / f"{stem}.mp4"
+    out_srt = out_dir / f"{stem}.srt"
+    out_thumb = out_dir / f"{stem}_thumbnail.png"
+    out_caption = out_dir / f"{stem}_caption.txt"
+    props_json = out_dir / f"{stem}_props.json"
     props_json.write_text(json.dumps(props, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # Preserve generated AI images & voice tracks right next to the output MP4 on S:\
+    _write_master_srt(remotion_scenes, fps=fps, out_srt=out_srt)
+    _write_upload_caption(
+        out_txt=out_caption,
+        brand_name=preset.get("name") or preset.get("brand_name") or resolved_preset,
+        date_badge=locale["date_badge"],
+        website=preset.get("website", ""),
+        lang=detected_lang,
+        domain_style=domain_style,
+        remotion_scenes=remotion_scenes,
+    )
+
     saved_assets_dir = out_dir / "assets"
     if saved_assets_dir.exists():
         shutil.rmtree(saved_assets_dir, ignore_errors=True)
     shutil.copytree(stage_dir, saved_assets_dir)
 
-    # 5. Render animated video via Remotion (local Chromium EGL + FFmpeg)
-    print(f"[remotion] Rendering animated video -> {out_mp4}", flush=True)
-    try:
-        cmd = [
-            "npx",
-            "remotion",
-            "render",
-            "src/index.ts",
-            "HessenReel",
-            str(out_mp4),
-            f"--props={props_json}",
-            "--concurrency=6",
-            "--jpeg-quality=85",
-            "--gl=egl",
-        ]
-        proc = subprocess.run(cmd, cwd=str(REMOTION_DIR))
-        if proc.returncode != 0:
-            raise RuntimeError(f"Remotion render failed with exit code {proc.returncode}")
-    finally:
-        if not keep_stage_files and stage_dir.exists():
-            shutil.rmtree(stage_dir, ignore_errors=True)
+    _render_remotion_artifacts(props_json, out_thumb, out_mp4, stage_dir, keep_stage_files)
+
+    if not ignore_history:
+        record_posted_items(resolved_preset, selected, day_iso=actual_day)
 
     print(f"[remotion] ALL DONE in {time.time() - t_total:.1f}s -> {out_mp4}", flush=True)
+    print(f"[remotion] THUMBNAIL: {out_thumb}", flush=True)
+    print(f"[remotion] SRT:       {out_srt}", flush=True)
+    print(f"[remotion] CAPTION:   {out_caption}", flush=True)
     return out_mp4
 
 
@@ -397,6 +438,8 @@ def run_full_local_hessen_reel(
     voice_id: str = "auto",
     ollama_model: str | None = None,
     image_steps: int = 20,
+    show_subtitles: bool = True,
+    ignore_history: bool = False,
     keep_stage_files: bool = False,
 ) -> Path:
     src_path = _find_latest_news_json(day_iso)
@@ -409,5 +452,7 @@ def run_full_local_hessen_reel(
         voice_id=voice_id,
         ollama_model=ollama_model,
         image_steps=image_steps,
+        show_subtitles=show_subtitles,
+        ignore_history=ignore_history,
         keep_stage_files=keep_stage_files,
     )

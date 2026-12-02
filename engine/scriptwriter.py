@@ -167,11 +167,11 @@ NEWS ITEMS:
         example_stories = ",\n".join(
             f"""    {{
       "index": {i + 1},
-      "badge": "STADT · THEMA (z.B. KASSEL · KOMMUNE)",
-      "headline": "Knackige deutsche Überschrift für Meldung {i + 1} (max 56 Zeichen)",
-      "card_summary": "Kurze deutsche Zusammenfassung für Meldung {i + 1} (max 140 Zeichen, vollständige Sätze)",
+      "badge": "STADT · THEMA (z.B. KASSEL · KULTUR)",
+      "headline": "Präzise, korrekte deutsche Überschrift für Meldung {i + 1} (max 56 Zeichen)",
+      "card_summary": "Kurze, grammatikalisch vollständige Zusammenfassung für Meldung {i + 1} (max 140 Zeichen)",
       "voiceover": "Natürlicher deutscher Sprechertext für Meldung {i + 1} (22-30 Wörter, 2 kurze Sätze)",
-      "image_prompt": "English cinematic scene in Germany for story {i + 1}, editorial photography, no text, no faces"
+      "image_prompt": "Specific English photo description showing the EXACT main object/place of story {i + 1} in Germany (e.g. historic stone monument building, modern city tram on rails, parked white hatchback car on street at dusk), cinematic photography, no text, no close-up faces"
     }}"""
             for i in range(len(compact_items))
         )
@@ -179,17 +179,23 @@ NEWS ITEMS:
         prompt = f"""Du bist ein erfahrener deutscher TV-Nachrichtenredakteur für "{brand_name}".
 Datum heute: {date_spoken}.
 
-Erstelle aus ALLEN {len(compact_items)} Meldungen unten ein lebendiges deutsches Video-Skript.
+Erstelle aus ALLEN {len(compact_items)} Meldungen unten ein präzises, lebendiges deutsches Video-Skript.
 
-WICHTIGE REGELN:
-1. SPRACHE: intro_voiceover, badge, headline, card_summary, voiceover und outro_voiceover MÜSSEN zu 100% auf korrektem, natürlichem DEUTSCH sein! (KEIN Englisch in diesen Feldern!)
-2. ANZAHL: Das JSON-Array "stories" MUSS genau {len(compact_items)} Einträge enthalten (index 1 bis {len(compact_items)}) — für JEDE Meldung einen Eintrag!
-3. FAKTEN: Erfinde KEINE Fakten, Zahlen oder Namen hinzu. Verwende korrekte deutsche Grammatik ("Willkommen bei {brand_name}", "im KulturBahnhof").
-4. SPRECHERFREUNDLICH: Keine Abkürzungen ("z.B." -> "zum Beispiel", "bzw." -> "beziehungsweise"). 22 bis 30 Wörter pro Meldung.
-5. BILD-PROMPTS ("image_prompt"): NUR dieses Feld ist auf ENGLISCH. Beschreibe eine realistische, filmische Szene in Deutschland/Hessen:
-   - KEIN Text, KEINE Buchstaben, KEINE Zahlen, KEINE Bildschirme/Displays, KEINE Schilder!
-   - KEINE Nahaufnahmen von Gesichtern oder Händen! Nur Architektur, Straßen, Gebäude, Natur, Objekte oder weite Perspektiven.
-   - Authentisch deutsch/europäisch (keine US-Autos, keine gelben US-Busse, keine US-Steckdosen).
+WICHTIGE REGELN FÜR TEXT:
+1. SPRACHE: intro_voiceover, badge, headline, card_summary, voiceover und outro_voiceover MÜSSEN zu 100% auf korrektem, natürlichem DEUTSCH sein!
+2. ANZAHL: "stories" MUSS genau {len(compact_items)} Einträge enthalten (index 1 bis {len(compact_items)}).
+3. FAKTEN & SINN: Verändere NIEMALS die Bedeutung! Ein "Zusammenstoß" ist ein "Unfall", KEIN "Streit"! Jeder Satz in card_summary und voiceover MUSS grammatikalisch vollständig enden (mit Verb und Punkt!).
+4. SPRECHERFREUNDLICH: Keine Abkürzungen ("z.B." -> "zum Beispiel", "bzw." -> "beziehungsweise", "Pkw" -> "Auto"). 22 bis 30 Wörter pro Meldung.
+
+SEHR WICHTIG — BILD-PROMPTS ("image_prompt", auf ENGLISCH):
+5. JEDES Bild MUSS das KONKRETE HAUPTMOTIV genau dieser Meldung zeigen — KEINE allgemeinen Wälder, Flüsse, Kanäle oder Wiesen, außer die Meldung handelt wirklich von Natur!
+   Beispiele für exakte Zuordnung:
+   - Denkmal / Altbau / Kultur / Museum -> "historic German heritage building facade and ornate stone architecture in Kassel, golden daylight, architectural photography"
+   - Straßenbahn / Unfall / Verkehr -> "modern German city tram moving on steel street rails in Frankfurt urban intersection, moody overcast daylight, documentary street photography"
+   - Auto aufgebrochen / Einbruch / Polizei -> "white Volkswagen hatchback car parked along a quiet German cobblestone residential street at dusk, subtle distant blue police light glow on wet asphalt"
+   - Balkonkraftwerk / Strom / Energie -> "black solar panel mounted on a modern German apartment balcony railing in warm sunlight"
+   - Schule / Bibliothek / Rathaus -> das konkrete Gebäude / Klassenraum / Bücherregale in warmem Licht.
+6. Keine Buchstaben, keine Schilder mit Text, keine Bildschirme, keine Nahaufnahmen von Gesichtern oder Händen.
 
 Antworte AUSSCHLIESSLICH mit gültigem JSON exakt in dieser Struktur:
 {{

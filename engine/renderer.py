@@ -184,7 +184,6 @@ def render_project(project: VideoProject, threads: int = 6) -> RenderResult:
         work_dir = Path(tmp)
         clips: list[Path] = []
         durations: list[float] = []
-        all_cues: list[SubtitleCue] = []
 
         total = len(project.scenes)
         for idx, scene in enumerate(project.scenes):

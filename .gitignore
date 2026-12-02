@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+remotion/node_modules/
+remotion/public/run_*/
+remotion/public/verify_*/
+output/
+models/
+.env
+*.mp4
+*.wav
+*.mp3
