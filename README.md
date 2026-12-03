@@ -1,45 +1,69 @@
 # Universal Video Studio (`~/workspace_tools/video_studio`)
 
-100% ლოკალური, უფასო (0 API გასაღები) ვიდეო-კონვეიერი და სტუდია `Hessen Aktuell`-ისა და სხვა პროექტებისთვის.
+100% local, zero-API-key, commercially clean (Apache-2.0 / MIT) automated short-form video studio for `Hessen Aktuell`, `SmartSignalHub`, and custom presets.
 
-- სრული ყოველდღიური ბრძანებების ცნობარი: [COMMANDS.md](COMMANDS.md)
+- Personal daily command cheat-sheet (Georgian): [COMMANDS.md](COMMANDS.md)
 
-## სწრაფი გაშვება (1 ბრძანებით, Ubuntu ტერმინალიდან)
+## Pipeline Overview
 
-```bash
-# 1) ნებისმიერი news_items_*.json ფაილიდან (ენას და ბრენდს თვითონ ხვდება!):
-~/workspace_tools/video_studio/run_video.sh ~/portfolio_projects/hessen_aktuell/shared/data/news/news_items_2026-11-30.json
-~/workspace_tools/video_studio/run_video.sh ~/SmartSignalHub/platform_v2/public_site/news/data/news_items_2026-11-30.json
-
-# 2) Hessen Aktuell-ის ბოლო სიახლეებიდან პირდაპირ:
-~/workspace_tools/video_studio/run_hessen_video.sh
-
-# სურვილისამებრ პარამეტრებით (მაგ. 16:9 ფორმატი, ან ჩამწვარი სუბტიტრების გარეშე — .srt მაინც იქმნება):
-~/workspace_tools/video_studio/run_video.sh <ფაილი.json> --format 16:9 --count 3
-~/workspace_tools/video_studio/run_video.sh <ფაილი.json> --no-subtitles
+```text
+news_items_YYYY-MM-DD.json
+  → Story Selection & Cross-Day Deduplication (max 1 police item, promo/stub filters)
+  → Local Ollama Scriptwriter (qwen2.5:7b, auto DE/EN language detection)
+  → Local AI Illustrator on GTX 1070 (Lykon/dreamshaper-8, FP32 safe mode)
+  → Local Neural TTS (Kokoro-82M German Martin / English Michael + FFmpeg broadcast mastering)
+  → Remotion EGL Renderer (MP4 + Standalone Cover Thumbnail + Master SRT + Upload Caption)
 ```
 
-## რა ფაილები იქმნება ყოველ რენდერზე (`S:\Video_Studio\output\<პრესეტი>_animated\YYYY-MM-DD\`)
-- `*.mp4` — მზა ანიმირებული ვიდეო (Frame 0 შავი კადრის გარეშე, უსაფრთხო ზონით)
-- `*_thumbnail.png` — მზა მაღალკონტრასტული ქავერი YouTube / TikTok / Facebook-ისთვის
-- `*.srt` — სინქრონიზებული სუბტიტრები YouTube-ის ავტო-თარგმნისთვის (100+ ენაზე)
-- `*_caption.txt` — მზა სათაური, აღწერა, წყაროები და ჰეშთეგები
-- `assets/` — დახატული AI ფოტოები და დამუშავებული `.wav` ხმები
+## Quick Start (Ubuntu / WSL)
 
-## სად რა ინახება
-- **კოდი, პრესეტები, ადაპტერები (ბექაფდება):** `~/workspace_tools/video_studio/`
-- **ჩამოტვირთული AI მოდელები (არ სჭირდება ბექაფი — 1 ბრძანებით თავიდან იწერება):**
-  - TTS ხმები: `S:\Video_Studio\models\tts\` (`/mnt/s/Video_Studio/models/tts/`)
-  - AI მხატვრის ქეში (`HF_HOME`): `S:\Video_Studio\models\hf_cache\` (`/mnt/s/Video_Studio/models/hf_cache/`)
-- **გამზადებული ვიდეოები და ტესტები:** `S:\Video_Studio\output\` (`/mnt/s/Video_Studio/output/`)
+```bash
+# Auto-detect language & brand preset from any news_items_*.json file:
+~/workspace_tools/video_studio/run_video.sh ~/portfolio_projects/hessen_aktuell/shared/data/news/news_items_2026-12-02.json
+~/workspace_tools/video_studio/run_video.sh ~/SmartSignalHub/platform_v2/public_site/news/data/news_items_2026-12-02.json
 
-## დამტკიცებული ლოკალური მოდელები (ყველა ღია კოდია)
-1. **გერმანული ხმა (TTS):** `rhasspy/piper-voices` → `de_DE-thorsten_emotional-medium.onnx` (Piper TTS, CPU, 0 VRAM) + FFmpeg თბილი მასტერინგი
-2. **ინგლისური ხმა (TTS):** `Kokoro-82M ONNX v1.0` (`kokoro:am_michael` / `kokoro:af_heart` — ავტომატურად იწერება `S:\Video_Studio\models\tts\kokoro_en\`-ში)
-3. **ლოკალური AI მხატვარი (GTX 1070 8 GB, Pascal `sm_61`):** `Lykon/dreamshaper-8` (`diffusers`, `torch==2.5.1+cu124`, `float32` + attention/VAE slicing)
-4. **ლოკალური AI სცენარისტი:** `Ollama` → `qwen2.5:7b` (`ollama pull qwen2.5:7b`)
+# Latest Hessen Aktuell daily news automatically:
+~/workspace_tools/video_studio/run_hessen_video.sh
 
-## ახალ კომპიუტერზე / დისკის შეცვლისას სრული აღდგენა (0-დან)
+# Latest Hessen Aktuell public-sector job openings (3 distinct cities, active deadlines):
+~/workspace_tools/video_studio/run_hessen_jobs_video.sh
+
+# Optional flags (aspect ratio, subtitles, background music, history override):
+~/workspace_tools/video_studio/run_video.sh <input.json> --format 16:9 --count 3
+~/workspace_tools/video_studio/run_video.sh <input.json> --no-subtitles --music none
+~/workspace_tools/video_studio/run_hessen_video.sh --ignore-history
+```
+
+> **GPU Note:** Do not run two video renders concurrently — both share the GTX 1070 8 GB VRAM. Chain multiple renders sequentially with `&&`.
+
+## Outputs per Render (`S:\Video_Studio\output\<preset>_animated\YYYY-MM-DD\`)
+
+- `*.mp4` — Rendered animated video (bright Frame 0 cover hook, TikTok/Reels/Shorts safe zone)
+- `*_thumbnail.png` — High-contrast standalone cover image
+- `*.srt` — Synchronized master subtitles (ready for YouTube auto-translation)
+- `*_caption.txt` — Ready-to-paste title, description, source attribution, and hashtags
+- `*_props.json` — Complete Remotion timeline, script, and word-level timing metadata
+- `assets/` — Generated AI illustrations, mastered `.wav` voiceovers, and staged music track (if used)
+
+## Storage Layout
+
+- **Source code, presets, adapters, tests (tracked in private `workspace-tools` repo):** `~/workspace_tools/video_studio/`
+- **Local AI models (stored on `S:\`, excluded from Git & backups):**
+  - TTS models: `S:\Video_Studio\models\tts\` (`/mnt/s/Video_Studio/models/tts/`)
+  - Image model cache (`HF_HOME`): `S:\Video_Studio\models\hf_cache\` (`/mnt/s/Video_Studio/models/hf_cache/`)
+- **Optional royalty-free background music (`--music auto`):** `S:\Video_Studio\music\` (`/mnt/s/Video_Studio/music/`)
+- **Cross-day story history (prevents repeat coverage):** `S:\Video_Studio\state\posted_history.json`
+- **Rendered videos:** `S:\Video_Studio\output\` (`/mnt/s/Video_Studio/output/`)
+
+## Approved Local Models
+
+1. **German TTS (default):** `Kokoro-82M ONNX German Martin` (`kokoro:martin`, pinned Hugging Face revision, official German normalizer, `0.28s` sentence pauses, `speed=1.10`, FFmpeg broadcast EQ/loudnorm; `piper:thorsten_emotional` available as fallback)
+2. **English TTS (default):** `Kokoro-82M ONNX v1.0` (`kokoro:am_michael`, `kokoro:af_heart`, `kokoro:am_adam`, `kokoro:af_sarah` — CPU, 0 VRAM)
+3. **Local AI Illustrator (GTX 1070 8 GB, Pascal `sm_61`):** `Lykon/dreamshaper-8` (`diffusers==0.31.0`, `torch==2.5.1+cu124`, `float32`, attention & VAE slicing)
+4. **Local Scriptwriter:** `Ollama` (`qwen2.5:7b`, auto-started on demand and unloaded via `keep_alive=0`)
+5. **Video Renderer:** `Remotion` (`remotion/`, `--gl=egl`)
+
+## Clean Setup / Disaster Recovery
 
 ```bash
 cd /home/sandro/workspace_tools/video_studio
@@ -47,6 +71,15 @@ python3 -m venv .venv
 .venv/bin/pip install --no-cache-dir -r requirements.txt
 .venv/bin/pip install --no-cache-dir torch==2.5.1 --index-url https://download.pytorch.org/whl/cu124
 .venv/bin/pip install --no-cache-dir "huggingface-hub>=0.25.0,<1.0" diffusers==0.31.0 transformers==4.46.3 accelerate==1.1.1 safetensors
+cd remotion && npm ci
 ```
 
-პირველი გაშვებისას ყველა მოდელი ავტომატურად ჩამოიწერება Hugging Face-იდან `/mnt/s/Video_Studio/models/` საქაღალდეში (`HF_HOME` / `MODELS_DIR`).
+On first run, required TTS and image models download automatically into `/mnt/s/Video_Studio/models/`.
+
+## Verification & Quality Checks
+
+```bash
+cd ~/workspace_tools/video_studio && .venv/bin/python -m unittest discover -s tests -v
+cd ~/workspace_tools/video_studio && remotion/node_modules/.bin/tsc -p remotion/tsconfig.json --noEmit
+cd ~/workspace_tools/code_quality && bash scripts/run_full.sh --project video-studio
+```

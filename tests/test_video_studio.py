@@ -4,17 +4,30 @@ import json
 import sys
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 
 STUDIO_ROOT = Path(__file__).resolve().parent.parent
 if str(STUDIO_ROOT) not in sys.path:
     sys.path.insert(0, str(STUDIO_ROOT))
 
-from adapters.hessen_aktuell import _is_generic_stub, _is_police_item, _select_diverse_news, _truncate_sentences  # noqa: E402
+from adapters.hessen_aktuell import (  # noqa: E402
+    _clean_job_title_for_speech,
+    _is_generic_stub,
+    _is_police_item,
+    _select_diverse_jobs,
+    _select_diverse_news,
+    _truncate_sentences,
+)
 from engine.history import item_dedup_keys, load_seen_keys, record_posted_items  # noqa: E402
 from engine.remotion_pipeline import _build_word_karaoke_chunks, _is_promo_pr  # noqa: E402
 from engine.schema import VideoProject, list_presets, load_preset  # noqa: E402
-from engine.scriptwriter import _strip_bureau_prefixes, detect_language_from_items  # noqa: E402
+from engine.scriptwriter import (  # noqa: E402
+    _find_ungrounded_numbers,
+    _looks_german_prompt,
+    _strip_bureau_prefixes,
+    detect_language_from_items,
+)
 
 
 class VideoStudioUnitTests(unittest.TestCase):
@@ -39,6 +52,10 @@ class VideoStudioUnitTests(unittest.TestCase):
         s = "Ab Sonntag, 13. Dezember fahren alle Busse wieder regulär. Weitere Infos folgen."
         out = _truncate_sentences(s, max_chars=70)
         self.assertNotIn("13.", out[-4:])
+        long_de = "Der gesamte Denkmalbestand der Stadt Kassel mit allen Stadtteilen ist ab sofort in der digitalen Denkmaldatenbank DenkXweb des Landesamtes für Denkmalpflege Hessen abrufbar."
+        out2 = _truncate_sentences(long_de, max_chars=145)
+        self.assertTrue(out2.endswith("…"))
+        self.assertFalse(out2.endswith("für…"))
 
     def test_karaoke_does_not_split_german_ordinal_date(self) -> None:
         chunks = _build_word_karaoke_chunks("Willkommen bei Hessen Aktuell am 1. Dezember.", duration_sec=4.0)
@@ -78,6 +95,44 @@ class VideoStudioUnitTests(unittest.TestCase):
         proj = VideoProject.from_dict({"preset": "hessen_aktuell", "scenes": [{"title": "Hallo", "voiceover": "Test"}]})
         raw = json.dumps(proj.to_dict(), ensure_ascii=False)
         self.assertIn("HESSEN AKTUELL", raw)
+
+    def test_german_image_prompt_detector(self) -> None:
+        self.assertTrue(_looks_german_prompt("Grüne Parkanlage in Kelsterbach, keine Texte"))
+        self.assertTrue(_looks_german_prompt("Glasfaserkabel in einem Stadtteil von Wiesbaden"))
+        self.assertFalse(_looks_german_prompt("Construction crew laying orange fiber optic cables along a quiet residential street in Wiesbaden, daylight"))
+
+    def test_ungrounded_number_fact_guard(self) -> None:
+        src = {"title": "OCC cuts bank fees 25% for 2027", "summary": "35% discount on stablecoin reserve assets."}
+        good = {"headline": "OCC cuts fees 25%", "card_summary": "35% discount starts in 2027.", "voiceover": "The OCC cut 2027 fees by 25 percent."}
+        bad = {"headline": "OCC cuts fees 50%", "card_summary": "Starts in 2029.", "voiceover": "Bitcoin jumped 99 percent."}
+        self.assertEqual(_find_ungrounded_numbers(src, good), set())
+        self.assertIn("50", _find_ungrounded_numbers(src, bad))
+        self.assertIn("2029", _find_ungrounded_numbers(src, bad))
+
+    def test_job_speech_cleanup_and_diverse_selection(self) -> None:
+        self.assertEqual(
+            _clean_job_title_for_speech("Sachbearbeiter:in Vergabe (w/m/d)"),
+            "Sachbearbeiterin Vergabe",
+        )
+        self.assertEqual(
+            _clean_job_title_for_speech("Dipl.-Ingenieur*in / Bachelor (m/w/d)"),
+            "Diplom-Ingenieurin oder Bachelor",
+        )
+        today = datetime(2026, 12, 2)
+        jobs = [
+            {"item_id": "j_exp", "location": "Darmstadt", "title": "Expired Today", "employer": "Stadt Darmstadt", "deadline": "02.12.2026"},
+            {"item_id": "j1", "location": "Frankfurt", "title": "IT Admin (w/m/d)", "employer": "Stadt Frankfurt", "department": "IT", "deadline": "20.12.2026"},
+            {"item_id": "j2", "location": "Frankfurt", "title": "Bauingenieur (w/m/d)", "employer": "Stadt Frankfurt", "department": "Bauamt", "deadline": "22.12.2026"},
+            {"item_id": "j3", "location": "Kassel", "title": "Kulturreferent (w/m/d)", "employer": "Stadt Kassel", "department": "Kulturamt", "deadline": "18.12.2026"},
+            {"item_id": "j4", "location": "Wiesbaden", "title": "Verwaltung (w/m/d)", "employer": "Stadt Wiesbaden", "department": "Hauptamt", "deadline": "15.12.2026"},
+        ]
+        picked = _select_diverse_jobs(jobs, count=3, today_dt=today, min_days_left=3)
+        self.assertEqual(len(picked), 3)
+        self.assertNotIn("j_exp", {x["item_id"] for x in picked})
+        self.assertEqual(len({x["location"] for x in picked}), 3)
+        seen = item_dedup_keys(picked[0])
+        picked2 = _select_diverse_jobs(jobs, count=3, exclude_keys=seen, today_dt=today, min_days_left=3)
+        self.assertNotIn(picked[0]["item_id"], {x["item_id"] for x in picked2})
 
 
 if __name__ == "__main__":

@@ -95,6 +95,146 @@ def _strip_bureau_prefixes(text: str) -> str:
     return re.sub(r"^(?:POL|FW|BPOL)-[A-ZÄÖÜ]{1,4}\s*:\s*", "", (text or "").strip()).strip()
 
 
+_DE_PROMPT_STOPWORDS = {
+    "keine", "kein", "einem", "einer", "eines", "eine", "einen", "oder", "und",
+    "mit", "für", "von", "vom", "zum", "zur", "stadtteil", "parkanlage", "gebäude",
+    "straße", "nahaufnahmen", "texte", "fachwerk", "steinfassade", "meldungen",
+}
+
+
+def _looks_german_prompt(text: str) -> bool:
+    low = (text or "").lower()
+    if any(ch in low for ch in "äöüß"):
+        return True
+    tokens = set(re.findall(r"[a-zäöüß]+", low))
+    return len(tokens & _DE_PROMPT_STOPWORDS) >= 1
+
+
+def _extract_meaningful_numbers(text: str) -> set[str]:
+    """Extract normalized numbers (ignoring trivial 1..9 counters unless decimal/percent/year)."""
+    out: set[str] = set()
+    for raw in re.findall(r"\b\d+(?:[.,]\d+)*%?", text or ""):
+        clean = raw.rstrip("%")
+        digits_only = re.sub(r"[.,]", "", clean)
+        if not digits_only:
+            continue
+        # Ignore trivial single-digit story/list counters like "1", "2", "3" unless decimal or percent
+        if len(digits_only) == 1 and "." not in clean and "," not in clean and not raw.endswith("%"):
+            continue
+        out.add(digits_only)
+    return out
+
+
+def _find_ungrounded_numbers(source_item: dict[str, Any], story: dict[str, Any], date_spoken: str = "") -> set[str]:
+    """Return numeric tokens invented by the LLM that do not appear in the source item."""
+    source_blob = " ".join(
+        str(source_item.get(k) or "")
+        for k in ("title", "summary", "employer", "department", "pay_grade", "deadline", "published_date", "date")
+    ) + f" {date_spoken}"
+    src_nums = _extract_meaningful_numbers(source_blob)
+    gen_blob = " ".join(str(story.get(k) or "") for k in ("headline", "card_summary", "voiceover"))
+    gen_nums = _extract_meaningful_numbers(gen_blob)
+    return gen_nums - src_nums
+
+
+def _direct_visual_scenes(
+    compact_items: list[dict[str, Any]],
+    domain_style: str,
+    chosen_model: str,
+    timeout: int = 120,
+) -> dict[int, str]:
+    """Dedicated English-only Visual Director that designs concrete photo scenes for Stable Diffusion."""
+    if domain_style == "crypto":
+        style_note = (
+            "Modern editorial finance/technology photography (sleek architecture, digital infrastructure, "
+            "financial districts, metallic coin art, clean macro shots)."
+        )
+    elif domain_style == "hessen_jobs":
+        style_note = (
+            "Authentic modern German municipal workplace photography matching each job's real department "
+            "(public administration halls, cultural centers, IT offices, urban planning desks, engineering sites, parks, schools)."
+        )
+    else:
+        style_note = (
+            "Authentic German documentary photojournalism in Hesse (real German streets, parks, architecture, "
+            "construction sites, public infrastructure, civic life)."
+        )
+    example_visuals = ",\n".join(
+        f'    {{"index": {i + 1}, "image_prompt": "Detailed 18-28 word ENGLISH documentary photograph description for story {i + 1} (no German words)"}}'
+        for i in range(len(compact_items))
+    )
+    director_prompt = f"""You are a senior documentary photojournalist and Visual Art Director preparing image generation prompts for Stable Diffusion (which ONLY understands English).
+
+Read ALL {len(compact_items)} items below (which may be in German or English) and design ONE unique, concrete, realistic ENGLISH photograph prompt for EACH of the {len(compact_items)} items.
+
+STRICT RULES:
+1. EXACT COUNT: Return EXACTLY {len(compact_items)} items in "visuals" (index 1 through {len(compact_items)}).
+2. ENGLISH ONLY: Every single word in every "image_prompt" MUST be pure English. NEVER use any German words or umlauts (use ae/oe/ue/ss if a city name needs it).
+3. CONCRETE SUBJECT MATCH: Show the real physical scene of THAT specific item (concrete foreground subject, authentic setting, natural daylight or dusk lighting, camera angle — 18 to 28 English words).
+4. COMPLETELY DISTINCT: Every item must depict a totally different visual subject and setting.
+5. PHOTOJOURNALISM STYLE: {style_note}
+6. LEGAL & SAFETY COMPLIANCE:
+   - NEVER depict real named politicians, public officials, or recognizable individuals.
+   - NEVER show company logos, brand trademarks, readable signs, watermarks, or computer screens with text.
+   - NEVER show graphic violence, blood, injured people, or severe accident gore — keep street/police scenes calm and documentary.
+
+Respond ONLY with valid JSON:
+{{
+  "visuals": [
+{example_visuals}
+  ]
+}}
+
+ITEMS:
+{json.dumps(compact_items, ensure_ascii=False, indent=2)}
+"""
+    for attempt in range(1, 3):
+        print(f"[art_director] Designing English visual scenes with {chosen_model} (attempt {attempt})...", flush=True)
+        resp = requests.post(
+            OLLAMA_URL,
+            json={
+                "model": chosen_model,
+                "prompt": director_prompt,
+                "format": "json",
+                "stream": False,
+                "keep_alive": 0,
+                "options": {"temperature": 0.35 if attempt == 1 else 0.5, "num_ctx": 4096},
+            },
+            timeout=timeout,
+        )
+        resp.raise_for_status()
+        raw_text = (resp.json().get("response") or "").strip()
+        match = re.search(r"\{.*\}", raw_text, flags=re.DOTALL)
+        if not match:
+            continue
+        parsed = json.loads(match.group(0))
+        visuals = parsed.get("visuals") or parsed.get("prompts") or []
+        if not isinstance(visuals, list) or len(visuals) < len(compact_items):
+            continue
+        out: dict[int, str] = {}
+        for i, entry in enumerate(visuals[: len(compact_items)]):
+            idx = int(entry.get("index", i + 1))
+            p = re.sub(r"\s+", " ", str(entry.get("image_prompt") or "")).strip()
+            if p:
+                out[idx] = p
+        vals = list(out.values())
+        has_german = any(_looks_german_prompt(v) for v in vals)
+        has_dups = len({v.lower()[:55] for v in vals}) < len(vals)
+        if len(out) >= len(compact_items) and not has_german and not has_dups:
+            for k in sorted(out):
+                print(f"[art_director] Scene {k}: {out[k]}", flush=True)
+            return out
+        print(
+            f"[art_director] Retry check: count={len(out)}/{len(compact_items)} has_german={has_german} has_dups={has_dups}",
+            flush=True,
+        )
+        if attempt == 2 and out:
+            for k in sorted(out):
+                print(f"[art_director] Scene {k} (final): {out[k]}", flush=True)
+            return out
+    return {}
+
+
 def rewrite_news_to_script(
     items: list[dict[str, Any]],
     date_spoken: str,
@@ -146,7 +286,7 @@ Turn ALL {len(compact_items)} news items below into a punchy, authoritative 45-s
 STRICT RULES:
 1. LANGUAGE: Every single field MUST be natural, broadcast-quality ENGLISH.
 2. COUNT: The JSON array "stories" MUST contain exactly {len(compact_items)} items (index 1 to {len(compact_items)}) — one for EACH story!
-3. FACTS: Never invent numbers, prices, or facts not present in the provided items. Spell out abbreviations naturally for speech (e.g. "$500,000" -> "500 thousand dollars", "Nov. 30" -> "November 30th", "Dec. 1" -> "December 1st").
+3. FACTS & ORIGINAL WORDING: Use ONLY facts, numbers, and dates explicitly present in the provided items — NEVER invent prices, predictions, or extra context. Paraphrase concisely in your own broadcast words instead of copying source sentences verbatim. Spell out abbreviations naturally for speech (e.g. "$500,000" -> "500 thousand dollars", "Nov. 30" -> "November 30th", "Dec. 1" -> "December 1st").
 4. PACE: Each story voiceover must be 22 to 30 words (2 crisp sentences).
 5. IMAGE PROMPTS ("image_prompt"): {visual_guidance}
 
@@ -167,11 +307,11 @@ NEWS ITEMS:
         example_stories = ",\n".join(
             f"""    {{
       "index": {i + 1},
-      "badge": "STADT · THEMA (z.B. KASSEL · KULTUR)",
+      "badge": "STADT · THEMA",
       "headline": "Präzise, korrekte deutsche Überschrift für Meldung {i + 1} (max 56 Zeichen)",
-      "card_summary": "Kurze, grammatikalisch vollständige Zusammenfassung für Meldung {i + 1} (max 140 Zeichen)",
-      "voiceover": "Natürlicher deutscher Sprechertext für Meldung {i + 1} (22-30 Wörter, 2 kurze Sätze)",
-      "image_prompt": "Specific English photo description showing the EXACT main object/place of story {i + 1} in Germany (e.g. historic stone monument building, modern city tram on rails, parked white hatchback car on street at dusk), cinematic photography, no text, no close-up faces"
+      "card_summary": "Ein kurzer, grammatikalisch vollständiger deutscher Satz zu Meldung {i + 1} (max 145 Zeichen)",
+      "voiceover": "Natürlicher deutscher Sprechertext für Meldung {i + 1} (22-30 Wörter, 2 kurze vollständige Sätze)",
+      "image_prompt": "Unique 14-22 word English editorial photo description depicting the EXACT concrete subject of story {i + 1}, no text, no close-up faces"
     }}"""
             for i in range(len(compact_items))
         )
@@ -182,20 +322,20 @@ Datum heute: {date_spoken}.
 Erstelle aus ALLEN {len(compact_items)} Meldungen unten ein präzises, lebendiges deutsches Video-Skript.
 
 WICHTIGE REGELN FÜR TEXT:
-1. SPRACHE: intro_voiceover, badge, headline, card_summary, voiceover und outro_voiceover MÜSSEN zu 100% auf korrektem, natürlichem DEUTSCH sein!
+1. SPRACHE & GRAMMATIK: intro_voiceover, badge, headline, card_summary, voiceover und outro_voiceover MÜSSEN zu 100% auf korrektem, natürlichem DEUTSCH sein! Achte streng auf korrekte Artikel (der/die/das, z.B. "Die Denkmalausweisung", "Der Ausbau", "Das Projekt").
 2. ANZAHL: "stories" MUSS genau {len(compact_items)} Einträge enthalten (index 1 bis {len(compact_items)}).
-3. FAKTEN & SINN: Verändere NIEMALS die Bedeutung! Ein "Zusammenstoß" ist ein "Unfall", KEIN "Streit"! Jeder Satz in card_summary und voiceover MUSS grammatikalisch vollständig enden (mit Verb und Punkt!).
+3. FAKTEN & KEINE ERFINDUNGEN: Nutze AUSSCHLIESSLICH Fakten, Zahlen und Daten aus den gegebenen Meldungen — erfinde NIEMALS Zahlen, Prognosen oder Zusatzinfos! Formuliere knapp in eigenen Worten. Jeder Satz in card_summary (max 145 Zeichen!) und voiceover MUSS grammatikalisch vollständig mit Verb und Punkt enden!
 4. SPRECHERFREUNDLICH: Keine Abkürzungen ("z.B." -> "zum Beispiel", "bzw." -> "beziehungsweise", "Pkw" -> "Auto"). 22 bis 30 Wörter pro Meldung.
 
-SEHR WICHTIG — BILD-PROMPTS ("image_prompt", auf ENGLISCH):
-5. JEDES Bild MUSS das KONKRETE HAUPTMOTIV genau dieser Meldung zeigen — KEINE allgemeinen Wälder, Flüsse, Kanäle oder Wiesen, außer die Meldung handelt wirklich von Natur!
-   Beispiele für exakte Zuordnung:
-   - Denkmal / Altbau / Kultur / Museum -> "historic German heritage building facade and ornate stone architecture in Kassel, golden daylight, architectural photography"
-   - Straßenbahn / Unfall / Verkehr -> "modern German city tram moving on steel street rails in Frankfurt urban intersection, moody overcast daylight, documentary street photography"
-   - Auto aufgebrochen / Einbruch / Polizei -> "white Volkswagen hatchback car parked along a quiet German cobblestone residential street at dusk, subtle distant blue police light glow on wet asphalt"
-   - Balkonkraftwerk / Strom / Energie -> "black solar panel mounted on a modern German apartment balcony railing in warm sunlight"
-   - Schule / Bibliothek / Rathaus -> das konkrete Gebäude / Klassenraum / Bücherregale in warmem Licht.
-6. Keine Buchstaben, keine Schilder mit Text, keine Bildschirme, keine Nahaufnahmen von Gesichtern oder Händen.
+SEHR WICHTIG — EINZIGARTIGE BILD-PROMPTS ("image_prompt", auf ENGLISCH):
+5. Lies für JEDE Meldung einzeln den Titel und Text und beschreibe NUR das KONKRETE HAUPTMOTIV genau dieser Meldung auf Englisch (14-22 Wörter):
+   - Geht es um Glasfaser/Internet/Baustelle? Beschreibe Glasfaserkabel, Baustelle oder ruhige Wohnstraße mit moderner Technik — KEIN Schloss und KEINE Straßenbahn!
+   - Geht es um Stadtgrün/Park/Stadtentwicklung? Beschreibe grüne Parkanlage, Bäume, modernen Stadtplatz — KEINE Straßenbahn!
+   - Geht es um Denkmal/Kultur/Historie? Beschreibe historische Fachwerk- oder Steinfassade — KEINE Straßenbahn!
+   - Geht es um Verkehr/Bus/Bahn? Beschreibe genau das genannte Verkehrsmittel!
+   - Geht es um Polizei/Unfall/Auto? Beschreibe die konkrete Straßensituation bei Dämmerung!
+6. VERBOTEN: Kopiere niemals denselben image_prompt für zwei Meldungen! Jede der {len(compact_items)} Meldungen MUSS ein komplett anderes Hauptmotiv haben!
+7. Keine Buchstaben, keine Schilder mit Text, keine Bildschirme, keine Nahaufnahmen von Gesichtern oder Händen.
 
 Antworte AUSSCHLIESSLICH mit gültigem JSON exakt in dieser Struktur:
 {{
@@ -223,8 +363,8 @@ MELDUNGEN:
                     "prompt": prompt,
                     "format": "json",
                     "stream": False,
-                    "keep_alive": 0,
-                    "options": {"temperature": 0.3, "num_ctx": 4096},
+                    "keep_alive": "2m",
+                    "options": {"temperature": 0.2 if attempt == 1 else 0.15, "num_ctx": 4096},
                 },
                 timeout=timeout,
             )
@@ -241,9 +381,62 @@ MELDUNGEN:
                     f"Expected {len(compact_items)} stories, got {len(stories) if isinstance(stories, list) else 0}"
                 )
                 continue
+            # Deterministic fact check: reject invented numbers not present in source JSON
+            hallucinated: list[str] = []
+            for i, st in enumerate(stories[: len(compact_items)]):
+                ungrounded = _find_ungrounded_numbers(items[i], st, date_spoken=date_spoken)
+                if ungrounded:
+                    hallucinated.append(f"story {i + 1}: {sorted(ungrounded)}")
+            if hallucinated and attempt == 1:
+                print(
+                    f"[scriptwriter] Ungrounded number(s) detected ({'; '.join(hallucinated)}); retrying strictly from facts...",
+                    flush=True,
+                )
+                continue
             outro = (parsed.get("outro_voiceover") or "").strip()
             if not outro or (lang == "de" and any(w in outro.lower() for w in ["stay tuned", "subscribe", "more news"])):
                 parsed["outro_voiceover"] = fallback_outro
+
+            # Dedicated English Art Director pass (also unloads Ollama via keep_alive=0)
+            directed = _direct_visual_scenes(
+                compact_items=compact_items,
+                domain_style=domain_style,
+                chosen_model=chosen_model,
+                timeout=timeout,
+            )
+            for i, st in enumerate(stories):
+                idx = int(st.get("index", i + 1))
+                if idx in directed:
+                    st["image_prompt"] = directed[idx]
+                elif _looks_german_prompt(str(st.get("image_prompt") or "")):
+                    # Never let German text reach Stable Diffusion CLIP encoder
+                    st["image_prompt"] = ""
             return parsed
 
         raise last_err or RuntimeError("Ollama script generation failed")
+
+
+def direct_job_visual_prompts(
+    jobs: list[dict[str, Any]],
+    model: str | None = None,
+    timeout: int = 120,
+) -> dict[int, str]:
+    """Run the English Art Director for municipal job openings (workplace scenes, zero text)."""
+    compact = [
+        {
+            "index": i + 1,
+            "city": (j.get("location") or "Hessen").strip(),
+            "title": (j.get("title") or "").strip(),
+            "employer": (j.get("employer") or "").strip(),
+            "department": (j.get("department") or "").strip(),
+        }
+        for i, j in enumerate(jobs)
+    ]
+    with ensure_ollama_running() as available:
+        chosen_model = pick_best_model(available, preferred=model)
+        return _direct_visual_scenes(
+            compact_items=compact,
+            domain_style="hessen_jobs",
+            chosen_model=chosen_model,
+            timeout=timeout,
+        )

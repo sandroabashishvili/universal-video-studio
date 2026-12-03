@@ -40,11 +40,26 @@ def main() -> int:
     p_anim.add_argument("--count", type=int, default=3)
     p_anim.add_argument("--format", choices=["9:16", "16:9", "1:1"], default="9:16")
     p_anim.add_argument("--voice", default="auto")
+    p_anim.add_argument("--music", default="auto", help="Background music path, 'auto' (S:\\Video_Studio\\music), or 'none'")
     p_anim.add_argument("--model", default=None, help="Override Ollama model name")
     p_anim.add_argument("--steps", type=int, default=20, help="Stable Diffusion steps")
     p_anim.add_argument("--no-subtitles", action="store_true", help="Disable burned-in subtitles (still exports .srt)")
     p_anim.add_argument("--ignore-history", action="store_true", help="Do not skip or record posted_history.json")
     p_anim.add_argument("--keep-stage", action="store_true")
+
+    p_jobs = sub.add_parser(
+        "hessen-jobs-animated",
+        help="Full 100% local animated Hessen Jobs reel from jobs_latest.json",
+    )
+    p_jobs.add_argument("--count", type=int, default=3)
+    p_jobs.add_argument("--format", choices=["9:16", "16:9", "1:1"], default="9:16")
+    p_jobs.add_argument("--voice", default="auto")
+    p_jobs.add_argument("--music", default="auto", help="Background music path, 'auto' (S:\\Video_Studio\\music), or 'none'")
+    p_jobs.add_argument("--model", default=None, help="Override Ollama model name")
+    p_jobs.add_argument("--steps", type=int, default=20, help="Stable Diffusion steps")
+    p_jobs.add_argument("--no-subtitles", action="store_true", help="Disable burned-in subtitles (still exports .srt)")
+    p_jobs.add_argument("--ignore-history", action="store_true", help="Do not skip or record posted_history.json")
+    p_jobs.add_argument("--keep-stage", action="store_true")
 
     p_from = sub.add_parser(
         "from-json",
@@ -56,6 +71,7 @@ def main() -> int:
     p_from.add_argument("--count", type=int, default=3)
     p_from.add_argument("--format", choices=["9:16", "16:9", "1:1"], default="9:16")
     p_from.add_argument("--voice", default="auto", help="Local voice ID or 'auto'")
+    p_from.add_argument("--music", default="auto", help="Background music path, 'auto' (S:\\Video_Studio\\music), or 'none'")
     p_from.add_argument("--model", default=None, help="Override Ollama model")
     p_from.add_argument("--steps", type=int, default=20)
     p_from.add_argument("--no-subtitles", action="store_true", help="Disable burned-in subtitles (still exports .srt)")
@@ -103,6 +119,24 @@ def main() -> int:
             count=args.count,
             fmt=args.format,
             voice_id=args.voice,
+            music=args.music,
+            ollama_model=args.model,
+            image_steps=args.steps,
+            show_subtitles=not args.no_subtitles,
+            ignore_history=args.ignore_history,
+            keep_stage_files=args.keep_stage,
+        )
+        print(f"ANIMATED_VIDEO_OK: {out_mp4}")
+        return 0
+
+    if args.command == "hessen-jobs-animated":
+        from engine.jobs_pipeline import run_full_local_hessen_jobs_reel
+
+        out_mp4 = run_full_local_hessen_jobs_reel(
+            count=args.count,
+            fmt=args.format,
+            voice_id=args.voice,
+            music=args.music,
             ollama_model=args.model,
             image_steps=args.steps,
             show_subtitles=not args.no_subtitles,
@@ -122,6 +156,7 @@ def main() -> int:
             count=args.count,
             fmt=args.format,
             voice_id=args.voice,
+            music=args.music,
             ollama_model=args.model,
             image_steps=args.steps,
             show_subtitles=not args.no_subtitles,

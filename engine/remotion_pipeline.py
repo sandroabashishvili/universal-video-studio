@@ -24,32 +24,48 @@ from engine.scriptwriter import detect_language_from_items, rewrite_news_to_scri
 from engine.tts_local import default_piper_voice_for_lang, synthesize_local_piper
 
 REMOTION_DIR = STUDIO_ROOT / "remotion"
+DEFAULT_MUSIC_DIR = Path("/mnt/s/Video_Studio/music")
+_MUSIC_EXTS = {".mp3", ".wav", ".m4a", ".ogg"}
+
+
+def _resolve_music_track(
+    preset: dict[str, Any],
+    resolved_preset: str,
+    music_arg: str | None,
+    dt: datetime,
+) -> Path | None:
+    arg = (music_arg or "auto").strip()
+    if arg.lower() in {"none", "off", "false", "0"}:
+        return None
+    if arg.lower() != "auto":
+        p = Path(arg).expanduser()
+        return p if p.exists() and p.is_file() else None
+    preset_music = (preset.get("music_path") or "").strip()
+    if preset_music:
+        p = Path(preset_music).expanduser()
+        if p.exists() and p.is_file():
+            return p
+    if not DEFAULT_MUSIC_DIR.exists():
+        return None
+    tracks = sorted(
+        f for f in DEFAULT_MUSIC_DIR.iterdir()
+        if f.is_file() and f.suffix.lower() in _MUSIC_EXTS and f.stat().st_size > 4096
+    )
+    if not tracks:
+        return None
+    prefix = resolved_preset.split("_")[0].lower()
+    matched = [f for f in tracks if prefix in f.stem.lower()]
+    pool = matched or tracks
+    return pool[int(dt.strftime("%Y%m%d")) % len(pool)]
 
 ENGLISH_MONTHS = {
-    1: "January",
-    2: "February",
-    3: "March",
-    4: "April",
-    5: "May",
-    6: "June",
-    7: "July",
-    8: "August",
-    9: "September",
-    10: "October",
-    11: "November",
-    12: "December",
+    1: "January", 2: "February", 3: "March", 4: "April", 5: "May", 6: "June",
+    7: "July", 8: "August", 9: "September", 10: "October", 11: "November", 12: "December",
 }
 
 _PROMO_KEYWORDS = (
-    "lucky draw",
-    "prize pool",
-    "price pool",
-    "anniversary",
-    "new brand identity",
-    "giveaway",
-    "sponsored",
-    "airdrop campaign",
-    "celebrates",
+    "lucky draw", "prize pool", "price pool", "anniversary",
+    "new brand identity", "giveaway", "sponsored", "airdrop campaign", "celebrates",
 )
 
 
@@ -77,7 +93,11 @@ def _select_generic_news(
         summary = (it.get("summary") or "").strip()
         high_signal = 1 if any(
             k in title
-            for k in ("bitcoin", "btc", "etf", "fed", "sec", "ecb", "xrp", "eth", "delist", "rate", "inflation", "unlock")
+            for k in (
+                "bitcoin", "btc", "etf", "fed", "sec", "ecb", "xrp", "eth", "delist",
+                "rate", "inflation", "unlock", "crypto", "stablecoin", "cftc", "occ",
+                "coinbase", "ripple", "digital euro", "fednow", "binance", "solana",
+            )
         ) else 0
         good_sum = 1 if len(summary) >= 60 else 0
         date_key = str(it.get("date") or it.get("published_date") or "")
@@ -153,9 +173,9 @@ def _generate_story_images(
     seed_base: int,
 ) -> None:
     intro_prompt = (
-        "Futuristic sleek dark financial district skyline at twilight with subtle glowing emerald and cyan light reflections on glass towers, cinematic architectural photography, no text, no logos"
+        "Minimalist sleek dark financial district glass skyline at twilight blue hour, subtle calm deep navy sky negative space, clean architectural photography, no text, no logos"
         if domain_style == "crypto"
-        else "Scenic aerial view of a historic German town in Hesse at golden sunrise, soft morning mist over half-timbered roofs and green hills, editorial photography, no text"
+        else "Minimalist moody blue-hour skyline of a modern German city in Hesse at dusk, calm deep navy evening sky, soft subtle warm lights in the distance, clean editorial photography, no text"
     )
     img_jobs: list[tuple[str, Path]] = [(intro_prompt, stage_dir / "scene_00_intro.png")]
     for i, item in enumerate(selected, start=1):
@@ -216,7 +236,7 @@ def _build_remotion_scenes(
             badge = (st.get("badge") or default_badge).strip().upper()[:36]
 
         headline = (st.get("headline") or item.get("title") or "").strip()
-        card_summary = _truncate_sentences(st.get("card_summary") or item.get("summary") or "", max_chars=155)
+        card_summary = _truncate_sentences(st.get("card_summary") or item.get("summary") or "", max_chars=175)
         vo = (st.get("voiceover") or f"{headline}. {card_summary}").strip()
         source_name = (item.get("source_name") or item.get("source") or "Verified Feed").strip()
 
@@ -296,6 +316,7 @@ def run_animated_from_json(
     count: int = 3,
     fmt: str = "9:16",
     voice_id: str = "auto",
+    music: str = "auto",
     ollama_model: str | None = None,
     image_steps: int = 20,
     show_subtitles: bool = True,
@@ -362,6 +383,14 @@ def run_animated_from_json(
         shutil.copy2(logo_src, stage_dir / "logo.png")
         logo_rel = f"{run_id}/logo.png"
 
+    music_rel = ""
+    music_src = _resolve_music_track(preset, resolved_preset, music, dt)
+    if music_src is not None:
+        music_dst = stage_dir / f"bg_music{music_src.suffix.lower()}"
+        shutil.copy2(music_src, music_dst)
+        music_rel = f"{run_id}/{music_dst.name}"
+        print(f"[pipeline] Background music: {music_src.name} (vol=0.09)", flush=True)
+
     seed_base = (int(dt.strftime("%Y%m%d")) + len(resolved_preset) * 37) % 10000
     _generate_story_images(selected, stories_by_idx, stage_dir, domain_style, fmt, image_steps, seed_base)
 
@@ -377,6 +406,8 @@ def run_animated_from_json(
         "website": preset.get("website", ""),
         "logoFile": logo_rel,
         "coverHook": cover_hook,
+        "musicFile": music_rel,
+        "musicVolume": 0.09,
         "showSubtitles": show_subtitles,
         "fps": fps,
         "width": width,
@@ -436,6 +467,7 @@ def run_full_local_hessen_reel(
     count: int = 3,
     fmt: str = "9:16",
     voice_id: str = "auto",
+    music: str = "auto",
     ollama_model: str | None = None,
     image_steps: int = 20,
     show_subtitles: bool = True,
@@ -450,6 +482,7 @@ def run_full_local_hessen_reel(
         count=count,
         fmt=fmt,
         voice_id=voice_id,
+        music=music,
         ollama_model=ollama_model,
         image_steps=image_steps,
         show_subtitles=show_subtitles,

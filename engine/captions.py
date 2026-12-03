@@ -87,7 +87,18 @@ def _write_upload_caption(
     title_line = f"{hook} | {brand_name} ({date_badge})"
     bullets = "\n".join(f"• {c['title']} ({c['source']})" for c in cards)
 
-    if lang == "de":
+    if lang == "de" and domain_style == "hessen_jobs":
+        tags = "#JobsInHessen #HessenJobs #ÖffentlicherDienst #Kassel #Frankfurt #Wiesbaden #Karriere #Shorts"
+        body = (
+            f"TITEL:\n{title_line}\n\n"
+            f"BESCHREIBUNG:\n"
+            f"Aktuelle Stellenangebote im öffentlichen Dienst vom {date_badge}:\n"
+            f"{bullets}\n\n"
+            f"Alle offenen Stellen & direkte Bewerbungslinks: https://{website}\n"
+            f"Hinweis: Symbolbilder (KI-generiert) · Alle Stellen richten sich an alle Geschlechter (w/m/d).\n\n"
+            f"{tags}\n"
+        )
+    elif lang == "de":
         tags = (
             "#HessenAktuell #Hessen #Kassel #Frankfurt #Wiesbaden #Nachrichten #Shorts"
             if domain_style == "hessen"
@@ -98,7 +109,8 @@ def _write_upload_caption(
             f"BESCHREIBUNG:\n"
             f"Die wichtigsten Meldungen vom {date_badge}:\n"
             f"{bullets}\n\n"
-            f"Alle Details & Originalquellen: https://{website}\n\n"
+            f"Alle Details & Originalquellen: https://{website}\n"
+            f"Hinweis: Symbolbilder (KI-generiert).\n\n"
             f"{tags}\n"
         )
     else:
@@ -107,12 +119,18 @@ def _write_upload_caption(
             if domain_style == "crypto"
             else "#News #DailyBriefing #Shorts"
         )
+        note_line = (
+            "Note: AI-generated illustrative visuals. Not financial advice — for informational purposes only."
+            if domain_style == "crypto"
+            else "Note: AI-generated illustrative visuals."
+        )
         body = (
             f"TITLE:\n{title_line}\n\n"
             f"DESCRIPTION:\n"
             f"Key stories for {date_badge}:\n"
             f"{bullets}\n\n"
-            f"Full details & live updates: https://{website}\n\n"
+            f"Full details & live updates: https://{website}\n"
+            f"{note_line}\n\n"
             f"{tags}\n"
         )
     out_txt.write_text(body, encoding="utf-8")

@@ -39,6 +39,8 @@ export type ReelProps = {
   website: string;
   logoFile: string; // relative path inside public/
   coverHook?: string; // punchy 3-6 word cover headline for Thumbnail & Frame 0
+  musicFile?: string; // optional background music track inside public/
+  musicVolume?: number; // subtle background bed volume (default ~0.09)
   showSubtitles?: boolean;
   fps: number;
   width: number;

@@ -211,30 +211,31 @@ const SceneView: React.FC<{
               height: "100%",
               objectFit: "cover",
               transform: `scale(${scale}) translateX(${panX}px)`,
+              filter: scene.kind === "card" ? undefined : "brightness(0.62) saturate(0.55)",
             }}
           />
         </AbsoluteFill>
       ) : null}
 
-      {/* Layer 2: Cinematic broadcast scrim + subtle glowing ambient orb */}
+      {/* Layer 2: Cinematic broadcast scrim + subtle ambient glow */}
       <AbsoluteFill
         style={{
           background:
             scene.kind === "card"
               ? `linear-gradient(180deg, rgba(8,13,24,0.62) 0%, rgba(8,13,24,0.22) 32%, rgba(8,13,24,0.74) 64%, rgba(8,13,24,0.95) 100%)`
-              : `linear-gradient(180deg, rgba(8,13,24,0.68) 0%, rgba(8,13,24,0.62) 50%, rgba(8,13,24,0.92) 100%)`,
+              : `linear-gradient(180deg, rgba(8,13,24,0.86) 0%, rgba(10,17,32,0.80) 48%, rgba(8,13,24,0.96) 100%)`,
         }}
       />
       <div
         style={{
           position: "absolute",
-          top: -120,
-          right: -120,
-          width: 460,
-          height: 460,
+          top: -140,
+          right: -140,
+          width: 420,
+          height: 420,
           borderRadius: "50%",
-          background: `radial-gradient(circle, ${theme.accent}36 0%, transparent 70%)`,
-          transform: `translate(${Math.sin(frame / 25) * 18}px, ${Math.cos(frame / 30) * 14}px)`,
+          background: `radial-gradient(circle, ${theme.accentSecondary}1A 0%, transparent 70%)`,
+          transform: `translate(${Math.sin(frame / 25) * 14}px, ${Math.cos(frame / 30) * 10}px)`,
         }}
       />
 
@@ -278,68 +279,70 @@ const SceneView: React.FC<{
           })}
         </div>
 
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-            {logoFile ? (
-              <Img
-                src={staticFile(logoFile)}
-                style={{
-                  width: isVertical ? 54 : 46,
-                  height: isVertical ? 54 : 46,
-                  borderRadius: 12,
-                  boxShadow: "0 6px 18px rgba(0,0,0,0.45)",
-                }}
-              />
-            ) : null}
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <span
-                style={{
-                  width: 12,
-                  height: 12,
-                  borderRadius: "50%",
-                  background: theme.accent,
-                  opacity: pulse,
-                  boxShadow: `0 0 14px ${theme.accent}`,
-                }}
-              />
-              <span
+        {scene.kind === "card" ? (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+              {logoFile ? (
+                <Img
+                  src={staticFile(logoFile)}
+                  style={{
+                    width: isVertical ? 54 : 46,
+                    height: isVertical ? 54 : 46,
+                    borderRadius: 12,
+                    boxShadow: "0 6px 18px rgba(0,0,0,0.45)",
+                  }}
+                />
+              ) : null}
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <span
+                  style={{
+                    width: 12,
+                    height: 12,
+                    borderRadius: "50%",
+                    background: theme.accent,
+                    opacity: pulse,
+                    boxShadow: `0 0 14px ${theme.accent}`,
+                  }}
+                />
+                <span
+                  style={{
+                    fontFamily: FONT_STACK,
+                    fontSize: isVertical ? 30 : 25,
+                    fontWeight: 800,
+                    letterSpacing: 1.4,
+                    color: theme.textPrimary,
+                    textShadow: "0 2px 10px rgba(0,0,0,0.6)",
+                  }}
+                >
+                  {brandName}
+                </span>
+              </div>
+            </div>
+
+            {dateLabel ? (
+              <div
                 style={{
                   fontFamily: FONT_STACK,
-                  fontSize: isVertical ? 30 : 25,
-                  fontWeight: 800,
-                  letterSpacing: 1.4,
+                  fontSize: isVertical ? 23 : 20,
+                  fontWeight: 700,
                   color: theme.textPrimary,
-                  textShadow: "0 2px 10px rgba(0,0,0,0.6)",
+                  background: "rgba(11, 18, 32, 0.72)",
+                  border: "1px solid rgba(255,255,255,0.2)",
+                  padding: "9px 22px",
+                  borderRadius: 999,
                 }}
               >
-                {brandName}
-              </span>
-            </div>
+                {dateLabel}
+              </div>
+            ) : null}
           </div>
-
-          {dateLabel ? (
-            <div
-              style={{
-                fontFamily: FONT_STACK,
-                fontSize: isVertical ? 23 : 20,
-                fontWeight: 700,
-                color: theme.textPrimary,
-                background: "rgba(11, 18, 32, 0.72)",
-                border: "1px solid rgba(255,255,255,0.2)",
-                padding: "9px 22px",
-                borderRadius: 999,
-              }}
-            >
-              {dateLabel}
-            </div>
-          ) : null}
-        </div>
+        ) : null}
       </div>
 
       {/* Layer 4: Foreground Animated Motion Graphics by Scene Kind */}
@@ -353,7 +356,7 @@ const SceneView: React.FC<{
             alignItems: "center",
             justifyContent: "center",
             padding: `0 ${padX}px`,
-            paddingBottom: isVertical ? 160 : 40,
+            paddingBottom: isVertical ? 170 : 40,
             textAlign: "center",
           }}
         >
@@ -361,11 +364,11 @@ const SceneView: React.FC<{
             <Img
               src={staticFile(logoFile)}
               style={{
-                width: isVertical ? 148 : 116,
-                height: isVertical ? 148 : 116,
-                borderRadius: 28,
-                boxShadow: "0 24px 60px rgba(0,0,0,0.55)",
-                marginBottom: 30,
+                width: isVertical ? 132 : 108,
+                height: isVertical ? 132 : 108,
+                borderRadius: 26,
+                boxShadow: "0 20px 50px rgba(0,0,0,0.5)",
+                marginBottom: 28,
               }}
             />
           ) : null}
@@ -374,15 +377,15 @@ const SceneView: React.FC<{
             <div
               style={{
                 fontFamily: FONT_STACK,
-                fontSize: isVertical ? 27 : 22,
-                fontWeight: 800,
-                letterSpacing: 1.6,
-                color: "#FFFFFF",
-                background: accentGrad,
-                padding: "11px 30px",
+                fontSize: isVertical ? 25 : 21,
+                fontWeight: 700,
+                letterSpacing: 1.8,
+                color: theme.textPrimary,
+                background: "rgba(15, 23, 42, 0.78)",
+                border: `1.5px solid ${theme.accentSecondary}88`,
+                padding: "10px 28px",
                 borderRadius: 999,
-                boxShadow: `0 12px 30px ${theme.accent}55`,
-                marginBottom: 28,
+                marginBottom: 26,
               }}
             >
               {scene.badge}
@@ -392,11 +395,11 @@ const SceneView: React.FC<{
           <div
             style={{
               fontFamily: FONT_STACK,
-              fontSize: isVertical ? 76 : 64,
+              fontSize: isVertical ? 74 : 62,
               fontWeight: 900,
               color: theme.textPrimary,
               lineHeight: 1.08,
-              textShadow: "0 8px 28px rgba(0,0,0,0.7)",
+              textShadow: "0 6px 24px rgba(0,0,0,0.65)",
             }}
           >
             {scene.title}
@@ -405,25 +408,25 @@ const SceneView: React.FC<{
           <div
             style={{
               width: dividerWidth,
-              height: 6,
+              height: 4,
               borderRadius: 99,
-              background: accentGrad,
+              background: theme.accent,
               margin: "24px 0",
             }}
           />
 
-          {/* Big clickable Cover Hook on Frame 0 / Intro */}
+          {/* Calm high-legibility Lead Topic on Frame 0 / Intro */}
           {coverHook ? (
             <div
               style={{
                 fontFamily: FONT_STACK,
-                fontSize: isVertical ? 44 : 34,
-                fontWeight: 800,
-                color: "#FBBF24",
-                maxWidth: 880,
-                lineHeight: 1.25,
-                marginBottom: 16,
-                textShadow: "0 4px 18px rgba(0,0,0,0.8)",
+                fontSize: isVertical ? 40 : 32,
+                fontWeight: 700,
+                color: "#F1F5F9",
+                maxWidth: 860,
+                lineHeight: 1.28,
+                marginBottom: 14,
+                textShadow: "0 3px 14px rgba(0,0,0,0.75)",
               }}
             >
               {coverHook}
@@ -433,10 +436,10 @@ const SceneView: React.FC<{
           <div
             style={{
               fontFamily: FONT_STACK,
-              fontSize: isVertical ? 34 : 28,
+              fontSize: isVertical ? 30 : 26,
               fontWeight: 500,
               color: theme.textSecondary,
-              maxWidth: 840,
+              maxWidth: 820,
               lineHeight: 1.35,
               opacity: bodySpring,
             }}
@@ -456,7 +459,7 @@ const SceneView: React.FC<{
             alignItems: "center",
             justifyContent: "center",
             padding: `0 ${padX}px`,
-            paddingBottom: isVertical ? 160 : 40,
+            paddingBottom: isVertical ? 170 : 40,
             textAlign: "center",
           }}
         >
@@ -464,12 +467,12 @@ const SceneView: React.FC<{
             <Img
               src={staticFile(logoFile)}
               style={{
-                width: isVertical ? 140 : 112,
-                height: isVertical ? 140 : 112,
-                borderRadius: 28,
-                marginBottom: 32,
-                boxShadow: "0 22px 54px rgba(0,0,0,0.55)",
-                transform: `scale(${interpolate(cardSpring, [0, 1], [0.72, 1])})`,
+                width: isVertical ? 128 : 104,
+                height: isVertical ? 128 : 104,
+                borderRadius: 26,
+                marginBottom: 30,
+                boxShadow: "0 20px 50px rgba(0,0,0,0.5)",
+                transform: `scale(${interpolate(cardSpring, [0, 1], [0.82, 1])})`,
                 opacity: cardSpring,
               }}
             />
@@ -478,11 +481,11 @@ const SceneView: React.FC<{
           <div
             style={{
               fontFamily: FONT_STACK,
-              fontSize: isVertical ? 64 : 54,
+              fontSize: isVertical ? 60 : 50,
               fontWeight: 900,
               color: theme.textPrimary,
-              marginBottom: 20,
-              transform: `translateY(${interpolate(titleSpring, [0, 1], [24, 0])}px)`,
+              marginBottom: 18,
+              transform: `translateY(${interpolate(titleSpring, [0, 1], [20, 0])}px)`,
               opacity: titleSpring,
             }}
           >
@@ -492,11 +495,11 @@ const SceneView: React.FC<{
           <div
             style={{
               fontFamily: FONT_STACK,
-              fontSize: isVertical ? 34 : 27,
+              fontSize: isVertical ? 32 : 26,
               color: theme.textSecondary,
-              maxWidth: 840,
+              maxWidth: 820,
               lineHeight: 1.4,
-              marginBottom: 40,
+              marginBottom: 38,
               opacity: bodySpring,
             }}
           >
@@ -506,14 +509,15 @@ const SceneView: React.FC<{
           <div
             style={{
               fontFamily: FONT_STACK,
-              fontSize: isVertical ? 31 : 25,
-              fontWeight: 800,
-              color: "#FFFFFF",
-              background: accentGrad,
-              padding: "18px 40px",
+              fontSize: isVertical ? 29 : 24,
+              fontWeight: 700,
+              color: theme.textPrimary,
+              background: "rgba(15, 23, 42, 0.88)",
+              border: `2px solid ${theme.accentSecondary}AA`,
+              padding: "16px 38px",
               borderRadius: 999,
-              boxShadow: `0 16px 40px ${theme.accent}66`,
-              transform: `scale(${1 + 0.025 * Math.sin((frame / fps) * Math.PI * 2)})`,
+              boxShadow: "0 14px 36px rgba(0,0,0,0.45)",
+              transform: `scale(${1 + 0.015 * Math.sin((frame / fps) * Math.PI * 1.6)})`,
             }}
           >
             {scene.source || website}
@@ -653,9 +657,36 @@ const SceneView: React.FC<{
 
 export const HessenReel: React.FC<ReelProps> = (props) => {
   const showSubs = props.showSubtitles !== false;
+  const totalFrames = Math.max(
+    1,
+    props.scenes.reduce((acc, s) => acc + Math.max(s.durationFrames, 1), 0)
+  );
+  const baseMusicVol = props.musicVolume ?? 0.09;
+  const fadeInFrames = Math.round(props.fps * 1.0);
+  const fadeOutFrames = Math.round(props.fps * 1.8);
+
   let cursor = 0;
   return (
     <AbsoluteFill style={{ backgroundColor: props.theme.bgTop }}>
+      {props.musicFile ? (
+        <Audio
+          src={staticFile(props.musicFile)}
+          loop
+          volume={(f) => {
+            const inGain = interpolate(f, [0, fadeInFrames], [0, 1], {
+              extrapolateLeft: "clamp",
+              extrapolateRight: "clamp",
+            });
+            const outGain = interpolate(
+              f,
+              [Math.max(0, totalFrames - fadeOutFrames), totalFrames],
+              [1, 0],
+              { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+            );
+            return baseMusicVol * Math.min(inGain, outGain);
+          }}
+        />
+      ) : null}
       {props.scenes.map((scene, idx) => {
         const from = cursor;
         cursor += scene.durationFrames;

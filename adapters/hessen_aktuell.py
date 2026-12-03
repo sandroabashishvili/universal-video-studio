@@ -5,6 +5,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from engine.history import item_dedup_keys
 from engine.schema import SceneSpec, VideoProject
 
 HESSEN_ROOT = Path("/home/sandro/portfolio_projects/hessen_aktuell")
@@ -70,6 +71,14 @@ def _pick_topic_image(topic: str, variant_idx: int) -> str:
     return str(fallback[variant_idx % len(fallback)]) if fallback else ""
 
 
+_DANGLING_END_WORDS = {
+    "der", "die", "das", "des", "dem", "den", "ein", "eine", "einer", "eines",
+    "für", "mit", "von", "vom", "zum", "zur", "zu", "im", "in", "am", "an",
+    "auf", "bei", "nach", "über", "unter", "vor", "und", "oder", "sowie", "als",
+    "the", "of", "for", "with", "from", "to", "in", "on", "at", "and", "or",
+}
+
+
 def _truncate_sentences(text: str, max_chars: int = 195) -> str:
     cleaned = re.sub(r"\s+", " ", (text or "")).strip()
     if len(cleaned) <= max_chars:
@@ -82,7 +91,11 @@ def _truncate_sentences(text: str, max_chars: int = 195) -> str:
         if len(cand) <= max_chars:
             picked = cand
         elif not picked:
-            picked = s[: max_chars - 1].rsplit(" ", 1)[0].rstrip(",;:") + "."
+            cut = s[: max_chars - 1].rsplit(" ", 1)[0].rstrip(",;:-")
+            words = cut.split()
+            while len(words) > 4 and words[-1].lower().rstrip(",;:") in _DANGLING_END_WORDS:
+                words.pop()
+            picked = " ".join(words).rstrip(",;:-") + "…"
             break
         else:
             break
@@ -279,6 +292,85 @@ def build_news_project(
     if voice:
         payload["voice"] = voice
     return VideoProject.from_dict(payload)
+
+
+def _parse_deadline_date(raw: str) -> datetime | None:
+    text = (raw or "").strip()
+    if not text:
+        return None
+    for fmt in ("%d.%m.%Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(text[:10], fmt)
+        except ValueError:
+            continue
+    return None
+
+
+def _clean_job_title_for_speech(title: str) -> str:
+    """Turn German job ad gender notation and abbreviations into natural spoken German."""
+    t = re.sub(r"\(\s*[mwdfx]\s*/\s*[mwdfx](?:\s*/\s*[mwdfx])?\s*\)", "", title or "", flags=re.I)
+    t = re.sub(r"\bDipl\.\s*-?\s*", "Diplom-", t)
+    t = re.sub(r"\s*[:*/_]\s*innen\b", "innen", t)
+    t = re.sub(r"\s*[:*/_]\s*in\b", "in", t)
+    t = re.sub(r"\s*/\s*", " oder ", t)
+    t = re.sub(r"\s*\(\s*\)", "", t)
+    t = re.sub(r"\s{2,}", " ", t).strip(" ,;:-")
+    return t or "eine neue Position"
+
+
+def _select_diverse_jobs(
+    items: list[dict],
+    count: int = 3,
+    exclude_keys: set[str] | None = None,
+    today_dt: datetime | None = None,
+    min_days_left: int = 3,
+) -> list[dict]:
+    """Select active jobs across distinct Hessian cities with >= min_days_left before deadline."""
+    ref_day = (today_dt or datetime.now()).replace(hour=0, minute=0, second=0, microsecond=0)
+
+    def days_left(it: dict) -> int | None:
+        dl = _parse_deadline_date(it.get("deadline") or "")
+        return (dl - ref_day).days if dl is not None else None
+
+    active = [it for it in items if (days_left(it) is None or (days_left(it) or 0) >= min_days_left)]
+    pool = active if len(active) >= count else [it for it in items if (days_left(it) is None or (days_left(it) or 0) >= 1)]
+    if len(pool) < count:
+        pool = list(items)
+
+    def score(it: dict) -> tuple[int, int, int, int, int]:
+        unseen = 1 if (not exclude_keys or not (item_dedup_keys(it) & exclude_keys)) else 0
+        has_dept = 1 if (it.get("department") or "").strip() else 0
+        has_pay = 1 if (it.get("pay_grade") or "").strip() else 0
+        has_emp = 1 if (it.get("employment_type") or "").strip() else 0
+        dl = days_left(it)
+        good_window = 1 if (dl is not None and min_days_left <= dl <= 45) else 0
+        return (unseen, has_pay, has_dept, has_emp, good_window)
+
+    ranked = sorted(pool, key=score, reverse=True)
+    chosen: list[dict] = []
+    used_cities: set[str] = set()
+    used_ids: set[str] = set()
+
+    for it in ranked:
+        if len(chosen) >= count:
+            break
+        city = (it.get("location") or "Hessen").strip().lower()
+        jid = (it.get("item_id") or it.get("title") or "").strip().lower()
+        if city not in used_cities and jid not in used_ids:
+            chosen.append(it)
+            used_cities.add(city)
+            used_ids.add(jid)
+
+    if len(chosen) < count:
+        for it in ranked:
+            if len(chosen) >= count:
+                break
+            jid = (it.get("item_id") or it.get("title") or "").strip().lower()
+            if jid not in used_ids:
+                chosen.append(it)
+                used_ids.add(jid)
+
+    return chosen
 
 
 def _pick_job_image(title: str, department: str, idx: int) -> str:
