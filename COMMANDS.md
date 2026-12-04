@@ -1,6 +1,6 @@
 # Video Studio — ყოველდღიური ბრძანებების ცნობარი
 
-განახლებულია: 2026-12-02. ყველა `bash` ბრძანება Ubuntu/WSL ტერმინალისთვისაა.
+განახლებულია: 2026-12-03. ყველა `bash` ბრძანება Ubuntu/WSL ტერმინალისთვისაა.
 ბრძანებები საჭიროების მიხედვით გაუშვი; მთელი ფაილი ერთიანად არ გაუშვა.
 `~` და `_` წინ უკუღმა დახრილი ხაზი არ დაამატო.
 
@@ -124,7 +124,8 @@
 
 ```powershell
 wsl -d Ubuntu -- /home/sandro/workspace_tools/video_studio/run_hessen_video.sh
-wsl -d Ubuntu -- /home/sandro/workspace_tools/video_studio/run_video.sh /home/sandro/SmartSignalHub/platform_v2/public_site/news/data/news_items_2026-12-02.json
+wsl -d Ubuntu -- /home/sandro/workspace_tools/video_studio/run_hessen_jobs_video.sh
+wsl -d Ubuntu -- /home/sandro/workspace_tools/video_studio/run_video.sh /home/sandro/SmartSignalHub/platform_v2/public_site/news/data/news_items_2026-12-03.json
 ```
 
 ---
