@@ -16,47 +16,15 @@ from adapters.hessen_aktuell import (
     _select_diverse_news,
     _truncate_sentences,
 )
+from engine.audio_bed import resolve_music_track, stage_music_bed
 from engine.captions import _build_word_karaoke_chunks, _write_master_srt, _write_upload_caption
 from engine.history import item_dedup_keys, load_seen_keys, record_posted_items
-from engine.image_gen import generate_images_batch
+from engine.image_gen import DEFAULT_IMAGE_STEPS, generate_images_batch
 from engine.schema import DEFAULT_OUTPUT_ROOT, FORMAT_DIMENSIONS, STUDIO_ROOT, load_preset
 from engine.scriptwriter import detect_language_from_items, rewrite_news_to_script
 from engine.tts_local import default_piper_voice_for_lang, synthesize_local_piper
 
 REMOTION_DIR = STUDIO_ROOT / "remotion"
-DEFAULT_MUSIC_DIR = Path("/mnt/s/Video_Studio/music")
-_MUSIC_EXTS = {".mp3", ".wav", ".m4a", ".ogg"}
-
-
-def _resolve_music_track(
-    preset: dict[str, Any],
-    resolved_preset: str,
-    music_arg: str | None,
-    dt: datetime,
-) -> Path | None:
-    arg = (music_arg or "auto").strip()
-    if arg.lower() in {"none", "off", "false", "0"}:
-        return None
-    if arg.lower() != "auto":
-        p = Path(arg).expanduser()
-        return p if p.exists() and p.is_file() else None
-    preset_music = (preset.get("music_path") or "").strip()
-    if preset_music:
-        p = Path(preset_music).expanduser()
-        if p.exists() and p.is_file():
-            return p
-    if not DEFAULT_MUSIC_DIR.exists():
-        return None
-    tracks = sorted(
-        f for f in DEFAULT_MUSIC_DIR.iterdir()
-        if f.is_file() and f.suffix.lower() in _MUSIC_EXTS and f.stat().st_size > 4096
-    )
-    if not tracks:
-        return None
-    prefix = resolved_preset.split("_")[0].lower()
-    matched = [f for f in tracks if prefix in f.stem.lower()]
-    pool = matched or tracks
-    return pool[int(dt.strftime("%Y%m%d")) % len(pool)]
 
 ENGLISH_MONTHS = {
     1: "January", 2: "February", 3: "March", 4: "April", 5: "May", 6: "June",
@@ -318,7 +286,7 @@ def run_animated_from_json(
     voice_id: str = "auto",
     music: str = "auto",
     ollama_model: str | None = None,
-    image_steps: int = 20,
+    image_steps: int = DEFAULT_IMAGE_STEPS,
     show_subtitles: bool = True,
     ignore_history: bool = False,
     keep_stage_files: bool = False,
@@ -383,13 +351,8 @@ def run_animated_from_json(
         shutil.copy2(logo_src, stage_dir / "logo.png")
         logo_rel = f"{run_id}/logo.png"
 
-    music_rel = ""
-    music_src = _resolve_music_track(preset, resolved_preset, music, dt)
-    if music_src is not None:
-        music_dst = stage_dir / f"bg_music{music_src.suffix.lower()}"
-        shutil.copy2(music_src, music_dst)
-        music_rel = f"{run_id}/{music_dst.name}"
-        print(f"[pipeline] Background music: {music_src.name} (vol=0.09)", flush=True)
+    music_src = resolve_music_track(preset, resolved_preset, music, dt)
+    music_rel, music_vol = stage_music_bed(music_src, stage_dir, run_id)
 
     seed_base = (int(dt.strftime("%Y%m%d")) + len(resolved_preset) * 37) % 10000
     _generate_story_images(selected, stories_by_idx, stage_dir, domain_style, fmt, image_steps, seed_base)
@@ -407,7 +370,7 @@ def run_animated_from_json(
         "logoFile": logo_rel,
         "coverHook": cover_hook,
         "musicFile": music_rel,
-        "musicVolume": 0.09,
+        "musicVolume": music_vol,
         "showSubtitles": show_subtitles,
         "fps": fps,
         "width": width,
@@ -469,7 +432,7 @@ def run_full_local_hessen_reel(
     voice_id: str = "auto",
     music: str = "auto",
     ollama_model: str | None = None,
-    image_steps: int = 20,
+    image_steps: int = DEFAULT_IMAGE_STEPS,
     show_subtitles: bool = True,
     ignore_history: bool = False,
     keep_stage_files: bool = False,

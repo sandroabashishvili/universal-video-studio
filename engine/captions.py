@@ -2,8 +2,31 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Iterable
 
-from engine.tts import SubtitleCue, write_srt_file
+from engine.tts_local import SubtitleCue
+
+
+def _format_srt_time(sec: float) -> str:
+    sec = max(0.0, sec)
+    hours = int(sec // 3600)
+    minutes = int((sec % 3600) // 60)
+    seconds = int(sec % 60)
+    millis = int(round((sec - int(sec)) * 1000))
+    if millis >= 1000:
+        seconds += 1
+        millis = 0
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d},{millis:03d}"
+
+
+def write_srt_file(cues: Iterable[SubtitleCue], out_path: Path) -> Path:
+    blocks = [
+        f"{idx}\n{_format_srt_time(cue.start_sec)} --> {_format_srt_time(cue.end_sec)}\n{cue.text}\n"
+        for idx, cue in enumerate(cues, start=1)
+    ]
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text("\n".join(blocks), encoding="utf-8")
+    return out_path
 
 
 def _build_word_karaoke_chunks(text: str, duration_sec: float, max_words: int = 5, max_chars: int = 32) -> list[dict]:

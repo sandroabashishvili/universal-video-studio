@@ -1,18 +1,14 @@
 from __future__ import annotations
 
-import json
 import re
 from datetime import datetime
 from pathlib import Path
 
 from engine.history import item_dedup_keys
-from engine.schema import SceneSpec, VideoProject
 
 HESSEN_ROOT = Path("/home/sandro/portfolio_projects/hessen_aktuell")
 NEWS_DATA_DIR = HESSEN_ROOT / "shared/data/news"
 JOBS_DATA_FILE = HESSEN_ROOT / "shared/data/jobs/jobs_latest.json"
-TOPIC_ASSETS_DIR = HESSEN_ROOT / "shared/assets/news/topics"
-JOB_ASSETS_DIR = HESSEN_ROOT / "shared/assets/jobs"
 
 GERMAN_MONTHS = {
     1: "Januar",
@@ -38,13 +34,11 @@ TOPIC_LABEL_DE = {
     "transport": "VERKEHR",
 }
 
-TOPIC_ASSET_PREFIX = {
-    "politics": "politics",
-    "economy": "economy",
-    "events": "events",
-    "police": "police",
-    "safety": "safety",
-    "transport": "transport",
+_DANGLING_END_WORDS = {
+    "der", "die", "das", "des", "dem", "den", "ein", "eine", "einer", "eines",
+    "für", "mit", "von", "vom", "zum", "zur", "zu", "im", "in", "am", "an",
+    "auf", "bei", "nach", "über", "unter", "vor", "und", "oder", "sowie", "als",
+    "the", "of", "for", "with", "from", "to", "in", "on", "at", "and", "or",
 }
 
 
@@ -60,31 +54,15 @@ def _find_latest_news_json(day_iso: str | None = None) -> Path:
     return files[-1]
 
 
-def _pick_topic_image(topic: str, variant_idx: int) -> str:
-    key = (topic or "politics").strip().lower()
-    prefix = TOPIC_ASSET_PREFIX.get(key, "politics")
-    num = (variant_idx % 4) + 1
-    png = TOPIC_ASSETS_DIR / f"{prefix}-0{num}.png"
-    if png.exists():
-        return str(png)
-    fallback = sorted(TOPIC_ASSETS_DIR.glob("*.png"))
-    return str(fallback[variant_idx % len(fallback)]) if fallback else ""
-
-
-_DANGLING_END_WORDS = {
-    "der", "die", "das", "des", "dem", "den", "ein", "eine", "einer", "eines",
-    "für", "mit", "von", "vom", "zum", "zur", "zu", "im", "in", "am", "an",
-    "auf", "bei", "nach", "über", "unter", "vor", "und", "oder", "sowie", "als",
-    "the", "of", "for", "with", "from", "to", "in", "on", "at", "and", "or",
-}
-
-
 def _truncate_sentences(text: str, max_chars: int = 195) -> str:
     cleaned = re.sub(r"\s+", " ", (text or "")).strip()
     if len(cleaned) <= max_chars:
         return cleaned
     # Avoid splitting on German ordinal dates like "13. Dezember" or abbreviations like "bzw."
-    sentences = re.split(r"(?<!\b\d\.)(?<!\b\d\d\.)(?<!\bNr\.)(?<!\bSt\.)(?<!\bDr\.)(?<!\bbzw\.)(?<=[.!?])\s+", cleaned)
+    sentences = re.split(
+        r"(?<!\b\d\.)(?<!\b\d\d\.)(?<!\bNr\.)(?<!\bSt\.)(?<!\bDr\.)(?<!\bbzw\.)(?<=[.!?])\s+",
+        cleaned,
+    )
     picked = ""
     for s in sentences:
         cand = f"{picked} {s}".strip()
@@ -135,8 +113,6 @@ def _select_diverse_news(
     exclude_keys: set[str] | None = None,
     max_police: int = 1,
 ) -> list[dict]:
-    from engine.history import item_dedup_keys
-
     real_items = [it for it in items if not _is_generic_stub(it)]
     pool = real_items if len(real_items) >= count else items
 
@@ -145,11 +121,9 @@ def _select_diverse_news(
         if len(unseen) >= count:
             pool = unseen
         elif unseen:
-            # Put unseen items first, keep seen ones only as last-resort backfill
             seen_fallback = [it for it in pool if it not in unseen]
             pool = unseen + seen_fallback
 
-    # Prefer rich summaries, practical citizen news, recent published_date, non-police first
     def score(it: dict) -> tuple[int, int, int, int, str]:
         is_unseen = 1 if (not exclude_keys or not (item_dedup_keys(it) & exclude_keys)) else 0
         summary = (it.get("summary") or "").strip()
@@ -158,7 +132,10 @@ def _select_diverse_news(
         non_police = 0 if _is_police_item(it) else 1
         practical = 1 if any(
             k in (title + " " + summary).lower()
-            for k in ["euro", "zuschuss", "förder", "verkehr", "bahn", "schule", "stadt", "angebot", "warn", "wetter", "kultur", "denkmal", "energie"]
+            for k in [
+                "euro", "zuschuss", "förder", "verkehr", "bahn", "schule",
+                "stadt", "angebot", "warn", "wetter", "kultur", "denkmal", "energie",
+            ]
         ) else 0
         return (is_unseen, good_summary, non_police, practical, it.get("published_date") or "")
 
@@ -196,7 +173,7 @@ def _select_diverse_news(
         (True, True, True),
         (True, False, True),
         (False, False, True),
-        (False, False, False),  # Last resort only if fewer than `count` non-police items exist
+        (False, False, False),
     ]
     for req_city, req_topic, cap_police in passes:
         for it in ranked:
@@ -206,92 +183,6 @@ def _select_diverse_news(
                 take(it)
 
     return chosen
-
-
-def build_news_project(
-    day_iso: str | None = None,
-    count: int = 3,
-    fmt: str = "9:16",
-    voice: str | None = None,
-) -> VideoProject:
-    src_path = _find_latest_news_json(day_iso)
-    data = json.loads(src_path.read_text(encoding="utf-8"))
-    actual_day = data.get("day_iso") or datetime.now().strftime("%Y-%m-%d")
-    dt = datetime.strptime(actual_day, "%Y-%m-%d")
-    date_badge = dt.strftime("%d.%m.%Y")
-    date_spoken = f"{dt.day}. {GERMAN_MONTHS[dt.month]}"
-
-    selected = _select_diverse_news(data.get("items", []), count=count)
-    if not selected:
-        raise ValueError(f"No news items found in {src_path}")
-
-    scenes: list[SceneSpec] = [
-        SceneSpec(
-            kind="intro",
-            badge=f"TAGESÜBERBLICK · {date_badge}",
-            title="Hessen Aktuell",
-            body=f"{len(selected)} wichtige Meldungen aus der Region",
-            voiceover=f"Hessen Aktuell am {date_spoken}. Hier sind {len(selected)} wichtige Meldungen aus der Region.",
-            media_path=_pick_topic_image("events", 0),
-            min_duration=3.2,
-            pause_after=0.4,
-            zoom_direction="in",
-        )
-    ]
-
-    for idx, item in enumerate(selected):
-        city = (item.get("city") or "Hessen").strip()
-        topic_raw = (item.get("topic") or "Politics").strip()
-        topic_de = TOPIC_LABEL_DE.get(topic_raw.lower(), topic_raw.upper())
-        title = (item.get("title") or "").strip()
-        summary_short = _truncate_sentences(item.get("summary") or "", max_chars=180)
-        source_name = (item.get("source_name") or "Offizielle Mitteilung").strip()
-
-        spoken_parts = [f"Meldung {idx + 1} aus {city}: {title}."]
-        if summary_short and summary_short.lower() != title.lower():
-            spoken_parts.append(summary_short)
-
-        scenes.append(
-            SceneSpec(
-                kind="card",
-                badge=f"{city.upper()} · {topic_de}",
-                title=title,
-                body=summary_short,
-                source=f"Quelle: {source_name}",
-                voiceover=" ".join(spoken_parts),
-                media_path=_pick_topic_image(topic_raw, idx + 1),
-                min_duration=4.5,
-                pause_after=0.5,
-                zoom_direction="out" if idx % 2 else "in",
-            )
-        )
-
-    scenes.append(
-        SceneSpec(
-            kind="outro",
-            badge="MEHR AUS HESSEN",
-            title="Alle Details & Quellen",
-            body="Täglich aktualisierte Regionalmeldungen und öffentliche Stellenangebote aus Hessen.",
-            source="sandro-abashishvili.de/hessen-aktuell",
-            voiceover="Alle Details und Originalquellen findest du auf Hessen Aktuell. Folge für das tägliche Update!",
-            media_path=_pick_topic_image("economy", 2),
-            min_duration=3.8,
-            pause_after=0.7,
-            zoom_direction="in",
-        )
-    )
-
-    payload: dict = {
-        "preset": "hessen_aktuell",
-        "project_id": "hessen_aktuell_news",
-        "date_label": date_badge,
-        "format": fmt,
-        "output_filename": f"hessen_news_{actual_day}_{fmt.replace(':', 'x')}.mp4",
-        "scenes": [s.__dict__ for s in scenes],
-    }
-    if voice:
-        payload["voice"] = voice
-    return VideoProject.from_dict(payload)
 
 
 def _parse_deadline_date(raw: str) -> datetime | None:
@@ -371,128 +262,3 @@ def _select_diverse_jobs(
                 used_ids.add(jid)
 
     return chosen
-
-
-def _pick_job_image(title: str, department: str, idx: int) -> str:
-    text = f"{title} {department}".lower()
-    mapping = [
-        (["it", "digital", "software", "informatik", "system"], "jobs-it-digital.webp"),
-        (["ingenieur", "bau", "architekt", "planung"], "jobs-bau-ingenieurwesen.webp"),
-        (["technik", "handwerk", "meister", "elektro", "kfz", "betrieb"], "jobs-technik-betrieb.webp"),
-        (["pflege", "gesund", "sozial", "kita", "erzieher", "arzt"], "jobs-gesundheit-soziales.webp"),
-        (["ausbildung", "studium", "praktik", "trainee"], "jobs-studium-einstieg.webp"),
-        (["kultur", "bibliothek", "kommunikation", "presse"], "jobs-kultur-kommunikation.webp"),
-        (["garten", "natur", "forst", "umwelt"], "jobs-natur-handwerk.webp"),
-    ]
-    for keywords, fname in mapping:
-        if any(k in text for k in keywords):
-            p = JOB_ASSETS_DIR / fname
-            if p.exists():
-                return str(p)
-    default_p = JOB_ASSETS_DIR / "jobs-verwaltung.webp"
-    if default_p.exists():
-        return str(default_p)
-    files = sorted(JOB_ASSETS_DIR.glob("*.webp"))
-    return str(files[idx % len(files)]) if files else ""
-
-
-def build_jobs_project(count: int = 3, fmt: str = "9:16", voice: str | None = None) -> VideoProject:
-    if not JOBS_DATA_FILE.exists():
-        raise FileNotFoundError(f"Jobs JSON not found: {JOBS_DATA_FILE}")
-    data = json.loads(JOBS_DATA_FILE.read_text(encoding="utf-8"))
-    today_iso = datetime.now().strftime("%Y-%m-%d")
-    dt = datetime.now()
-    date_badge = dt.strftime("%d.%m.%Y")
-    date_spoken = f"{dt.day}. {GERMAN_MONTHS[dt.month]}"
-
-    items = data.get("items", [])
-    chosen: list[dict] = []
-    used_employers: set[str] = set()
-    for it in items:
-        if len(chosen) >= count:
-            break
-        emp = (it.get("employer") or "").strip().lower()
-        if emp not in used_employers:
-            chosen.append(it)
-            used_employers.add(emp)
-    if len(chosen) < count:
-        for it in items:
-            if len(chosen) >= count:
-                break
-            if it not in chosen:
-                chosen.append(it)
-
-    scenes: list[SceneSpec] = [
-        SceneSpec(
-            kind="intro",
-            badge=f"JOBS IN HESSEN · {date_badge}",
-            title="Aktuelle Stellen",
-            body=f"{len(chosen)} offizielle Stellenangebote im öffentlichen Dienst",
-            voiceover=f"Aktuelle Jobs in Hessen am {date_spoken}. Hier sind {len(chosen)} offizielle Stellenangebote.",
-            media_path=_pick_job_image("verwaltung", "", 0),
-            min_duration=3.2,
-            pause_after=0.4,
-            zoom_direction="in",
-        )
-    ]
-
-    for idx, job in enumerate(chosen):
-        title = (job.get("title") or "Stellenangebot").strip()
-        employer = (job.get("employer") or "Öffentlicher Dienst").strip()
-        location = (job.get("location") or "Hessen").strip()
-        pay = (job.get("pay_grade") or "").strip()
-        deadline = (job.get("deadline") or "").strip()
-        dept = (job.get("department") or "").strip()
-
-        details = [employer]
-        if pay:
-            details.append(f"Vergütung: {pay}")
-        if deadline:
-            details.append(f"Frist: {deadline}")
-        body = " · ".join(details)
-
-        spoken = f"Stelle {idx + 1} in {location}: {title} bei {employer}."
-        if pay:
-            spoken += f" Vergütung nach {pay}."
-
-        scenes.append(
-            SceneSpec(
-                kind="card",
-                badge=f"{location.upper()} · JOB",
-                title=title,
-                body=body,
-                source=f"Quelle: {job.get('source_name') or employer}",
-                voiceover=spoken,
-                media_path=_pick_job_image(title, dept, idx + 1),
-                min_duration=4.2,
-                pause_after=0.45,
-                zoom_direction="out" if idx % 2 else "in",
-            )
-        )
-
-    scenes.append(
-        SceneSpec(
-            kind="outro",
-            badge="JETZT BEWERBEN",
-            title="Alle Jobs & Links",
-            body="Über 100 geprüfte offizielle Stellenangebote aus ganz Hessen.",
-            source="sandro-abashishvili.de/hessen-aktuell/jobs",
-            voiceover="Alle Bewerbungslinks und weitere Stellen findest du auf Hessen Aktuell im Bereich Jobs.",
-            media_path=_pick_job_image("it", "", 2),
-            min_duration=3.8,
-            pause_after=0.7,
-            zoom_direction="in",
-        )
-    )
-
-    payload: dict = {
-        "preset": "hessen_aktuell",
-        "project_id": "hessen_aktuell_jobs",
-        "date_label": date_badge,
-        "format": fmt,
-        "output_filename": f"hessen_jobs_{today_iso}_{fmt.replace(':', 'x')}.mp4",
-        "scenes": [s.__dict__ for s in scenes],
-    }
-    if voice:
-        payload["voice"] = voice
-    return VideoProject.from_dict(payload)

@@ -16,10 +16,11 @@ from adapters.hessen_aktuell import (
     _select_diverse_jobs,
     _truncate_sentences,
 )
+from engine.audio_bed import resolve_music_track, stage_music_bed
 from engine.captions import _build_word_karaoke_chunks, _write_master_srt, _write_upload_caption
 from engine.history import load_seen_keys, record_posted_items
-from engine.image_gen import generate_images_batch
-from engine.remotion_pipeline import REMOTION_DIR, _render_remotion_artifacts, _resolve_music_track
+from engine.image_gen import DEFAULT_IMAGE_STEPS, generate_images_batch
+from engine.remotion_pipeline import REMOTION_DIR, _render_remotion_artifacts
 from engine.schema import DEFAULT_OUTPUT_ROOT, FORMAT_DIMENSIONS, load_preset
 from engine.scriptwriter import direct_job_visual_prompts
 from engine.tts_local import default_piper_voice_for_lang, synthesize_local_piper
@@ -46,8 +47,8 @@ def _build_job_scenes(
 ) -> list[dict[str, Any]]:
     scenes: list[dict[str, Any]] = []
     intro_vo = (
-        f"Aktuelle Jobs in Hessen am {date_spoken}. "
-        f"Hier sind {len(selected)} offizielle Stellenangebote im öffentlichen Dienst — alle Stellen richten sich an alle Geschlechter."
+        f"{len(selected)} neue Jobs in Hessen am {date_spoken} — "
+        "alle Stellen richten sich an alle Geschlechter."
     )
     intro_wav = synthesize_local_piper(intro_vo, stage_dir / "audio_00.wav", voice_id=resolved_voice)
     intro_dur = max(intro_wav.duration_sec + 0.55, 3.8)
@@ -142,7 +143,7 @@ def run_full_local_hessen_jobs_reel(
     voice_id: str = "auto",
     music: str = "auto",
     ollama_model: str | None = None,
-    image_steps: int = 20,
+    image_steps: int = DEFAULT_IMAGE_STEPS,
     show_subtitles: bool = True,
     ignore_history: bool = False,
     keep_stage_files: bool = False,
@@ -191,13 +192,8 @@ def run_full_local_hessen_jobs_reel(
         shutil.copy2(logo_src, stage_dir / "logo.png")
         logo_rel = f"{run_id}/logo.png"
 
-    music_rel = ""
-    music_src = _resolve_music_track(preset, "hessen_aktuell", music, dt)
-    if music_src is not None:
-        music_dst = stage_dir / f"bg_music{music_src.suffix.lower()}"
-        shutil.copy2(music_src, music_dst)
-        music_rel = f"{run_id}/{music_dst.name}"
-        print(f"[pipeline] Background music: {music_src.name} (vol=0.09)", flush=True)
+    music_src = resolve_music_track(preset, "hessen_aktuell", music, dt)
+    music_rel, music_vol = stage_music_bed(music_src, stage_dir, run_id)
 
     intro_prompt = (
         "Minimalist moody blue-hour architectural view of a modern German civic building and plaza in Hesse at dusk, "
@@ -226,7 +222,7 @@ def run_full_local_hessen_jobs_reel(
         "logoFile": logo_rel,
         "coverHook": cover_hook,
         "musicFile": music_rel,
-        "musicVolume": 0.09,
+        "musicVolume": music_vol,
         "showSubtitles": show_subtitles,
         "fps": fps,
         "width": width,

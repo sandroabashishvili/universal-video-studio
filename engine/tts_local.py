@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import subprocess
 import sys
 import wave
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -13,7 +15,62 @@ import soundfile as sf
 from huggingface_hub import hf_hub_download
 from piper import PiperVoice
 
-from .tts import SynthesisResult, _fallback_cues_from_text, probe_duration
+
+@dataclass
+class SubtitleCue:
+    start_sec: float
+    end_sec: float
+    text: str
+
+
+@dataclass
+class SynthesisResult:
+    audio_path: Path
+    duration_sec: float
+    cues: list[SubtitleCue]
+
+
+def probe_duration(media_path: Path) -> float:
+    out = subprocess.check_output(
+        [
+            "ffprobe", "-v", "error", "-show_entries", "format=duration",
+            "-of", "json", str(media_path),
+        ],
+        text=True,
+    )
+    return float(json.loads(out)["format"]["duration"])
+
+
+def _fallback_cues_from_text(
+    text: str,
+    duration_sec: float,
+    max_words: int = 5,
+    max_chars: int = 34,
+) -> list[SubtitleCue]:
+    words = text.split()
+    if not words or duration_sec <= 0:
+        return []
+    chunks: list[str] = []
+    buf: list[str] = []
+    for w in words:
+        cand = " ".join(buf + [w])
+        if buf and (len(buf) >= max_words or len(cand) > max_chars):
+            chunks.append(" ".join(buf))
+            buf = [w]
+        else:
+            buf.append(w)
+    if buf:
+        chunks.append(" ".join(buf))
+    total_chars = sum(max(len(c), 1) for c in chunks)
+    cursor = 0.05
+    usable = max(duration_sec - 0.12, 0.4)
+    cues: list[SubtitleCue] = []
+    for chunk in chunks:
+        seg_dur = max(usable * (max(len(chunk), 1) / total_chars), 0.35)
+        end = min(cursor + seg_dur, duration_sec - 0.02)
+        cues.append(SubtitleCue(start_sec=cursor, end_sec=max(end, cursor + 0.2), text=chunk))
+        cursor = end
+    return cues
 
 DEFAULT_TTS_MODELS_DIR = Path("/mnt/s/Video_Studio/models/tts")
 

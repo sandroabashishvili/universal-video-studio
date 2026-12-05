@@ -146,18 +146,18 @@ def _direct_visual_scenes(
     """Dedicated English-only Visual Director that designs concrete photo scenes for Stable Diffusion."""
     if domain_style == "crypto":
         style_note = (
-            "Modern editorial finance/technology photography (sleek architecture, digital infrastructure, "
-            "financial districts, metallic coin art, clean macro shots)."
+            "Modern editorial finance and technology photography matching the exact financial, macro, "
+            "energy, regulatory, or crypto subject of each individual story."
         )
     elif domain_style == "hessen_jobs":
         style_note = (
-            "Authentic modern German municipal workplace photography matching each job's real department "
-            "(public administration halls, cultural centers, IT offices, urban planning desks, engineering sites, parks, schools)."
+            "Authentic modern German workplace photography matching the exact profession, tools, "
+            "and real physical work environment of each individual job opening."
         )
     else:
         style_note = (
-            "Authentic German documentary photojournalism in Hesse (real German streets, parks, architecture, "
-            "construction sites, public infrastructure, civic life)."
+            "Authentic German documentary photojournalism in Hesse matching the exact real-world "
+            "location, architecture, or civic subject of each individual news story."
         )
     example_visuals = ",\n".join(
         f'    {{"index": {i + 1}, "image_prompt": "Detailed 18-28 word ENGLISH documentary photograph description for story {i + 1} (no German words)"}}'
@@ -169,11 +169,12 @@ Read ALL {len(compact_items)} items below (which may be in German or English) an
 
 STRICT RULES:
 1. EXACT COUNT: Return EXACTLY {len(compact_items)} items in "visuals" (index 1 through {len(compact_items)}).
-2. ENGLISH ONLY: Every single word in every "image_prompt" MUST be pure English. NEVER use any German words or umlauts (use ae/oe/ue/ss if a city name needs it).
-3. CONCRETE SUBJECT MATCH: Show the real physical scene of THAT specific item (concrete foreground subject, authentic setting, natural daylight or dusk lighting, camera angle — 18 to 28 English words).
-4. COMPLETELY DISTINCT: Every item must depict a totally different visual subject and setting.
-5. PHOTOJOURNALISM STYLE: {style_note}
-6. LEGAL & SAFETY COMPLIANCE:
+2. ENGLISH ONLY: Translate EVERY German job title, department, or term into plain English. NEVER copy raw German words, gender asterisks (*in), or umlauts (ä/ö/ü/ß) into "image_prompt".
+3. STRICT SUBJECT MATCH: Base every prompt strictly on THAT specific item's own title, department, and summary (concrete foreground subject, authentic setting, natural daylight or dusk lighting, 35mm documentary camera angle — 18 to 28 English words). NEVER invent unrelated rooms, sci-fi buildings, or police uniforms unless the item is explicitly about them.
+4. NATURAL COMPOSITION: Keep every environment warm, authentic, and well-lit. Prefer inviting architectural, interior, workplace, or object framing — or natural people seen from behind or side at work — rather than tiny distant front-facing people.
+5. COMPLETELY DISTINCT: Every item must depict a totally different visual subject and setting.
+6. PHOTOJOURNALISM STYLE: {style_note}
+7. LEGAL & SAFETY COMPLIANCE:
    - NEVER depict real named politicians, public officials, or recognizable individuals.
    - NEVER show company logos, brand trademarks, readable signs, watermarks, or computer screens with text.
    - NEVER show graphic violence, blood, injured people, or severe accident gore — keep street/police scenes calm and documentary.
@@ -215,6 +216,9 @@ ITEMS:
         for i, entry in enumerate(visuals[: len(compact_items)]):
             idx = int(entry.get("index", i + 1))
             p = re.sub(r"\s+", " ", str(entry.get("image_prompt") or "")).strip()
+            p = re.sub(r",?\s*[^,]*(?:\blogo\b|\bwatermark\b|\bwarning sticker\b|\bsignage\b)[^,]*", "", p, flags=re.IGNORECASE).strip(" ,")
+            p = re.sub(r"\b\w*[*:]innen\b|\b\w*[*:]in\b", "", p, flags=re.IGNORECASE)
+            p = re.sub(r"\s+", " ", p).strip(" ,")
             if p:
                 out[idx] = p
         vals = list(out.values())
@@ -324,7 +328,7 @@ Erstelle aus ALLEN {len(compact_items)} Meldungen unten ein präzises, lebendige
 WICHTIGE REGELN FÜR TEXT:
 1. SPRACHE & GRAMMATIK: intro_voiceover, badge, headline, card_summary, voiceover und outro_voiceover MÜSSEN zu 100% auf korrektem, natürlichem DEUTSCH sein! Achte streng auf korrekte Artikel (der/die/das, z.B. "Die Denkmalausweisung", "Der Ausbau", "Das Projekt").
 2. ANZAHL: "stories" MUSS genau {len(compact_items)} Einträge enthalten (index 1 bis {len(compact_items)}).
-3. FAKTEN & KEINE ERFINDUNGEN: Nutze AUSSCHLIESSLICH Fakten, Zahlen und Daten aus den gegebenen Meldungen — erfinde NIEMALS Zahlen, Prognosen oder Zusatzinfos! Formuliere knapp in eigenen Worten. Jeder Satz in card_summary (max 145 Zeichen!) und voiceover MUSS grammatikalisch vollständig mit Verb und Punkt enden!
+3. FAKTEN, BEDEUTUNG & KEINE ERFINDUNGEN: Nutze AUSSCHLIESSLICH Fakten, Zahlen und Daten aus den gegebenen Meldungen — erfinde NIEMALS Zahlen, Prognosen oder Zusatzinfos! Verfälsche keine zentralen Adjektive oder Warnungen (z.B. bleibe bei "unseriös" statt "unsicher", bei "Warnung" statt "Hinweis"). Formuliere knapp in eigenen Worten. Jeder Satz in card_summary (max 145 Zeichen!) und voiceover MUSS grammatikalisch vollständig mit Verb und Punkt enden!
 4. SPRECHERFREUNDLICH: Keine Abkürzungen ("z.B." -> "zum Beispiel", "bzw." -> "beziehungsweise", "Pkw" -> "Auto"). 22 bis 30 Wörter pro Meldung.
 
 SEHR WICHTIG — EINZIGARTIGE BILD-PROMPTS ("image_prompt", auf ENGLISCH):

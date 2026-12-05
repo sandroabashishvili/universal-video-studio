@@ -10,8 +10,8 @@
 news_items_YYYY-MM-DD.json
   → Story Selection & Cross-Day Deduplication (max 1 police item, promo/stub filters)
   → Local Ollama Scriptwriter (qwen2.5:7b, auto DE/EN language detection)
-  → Local AI Illustrator on GTX 1070 (Lykon/dreamshaper-8, FP32 safe mode)
-  → Local Neural TTS (Kokoro-82M German Martin / English Michael + FFmpeg broadcast mastering)
+  → Local AI Illustrator on GTX 1070 (SG161222/Realistic_Vision_V5.1_noVAE + sd-vae-ft-mse, FP32 safe mode)
+  → Local Neural TTS (Kokoro-82M German Martin / English Michael + FFmpeg broadcast mastering & normalized music bed)
   → Remotion EGL Renderer (MP4 + Standalone Cover Thumbnail + Master SRT + Upload Caption)
 ```
 
@@ -59,7 +59,7 @@ news_items_YYYY-MM-DD.json
 
 1. **German TTS (default):** `Kokoro-82M ONNX German Martin` (`kokoro:martin`, pinned Hugging Face revision, official German normalizer, `0.28s` sentence pauses, `speed=1.10`, FFmpeg broadcast EQ/loudnorm; `piper:thorsten_emotional` available as fallback)
 2. **English TTS (default):** `Kokoro-82M ONNX v1.0` (`kokoro:am_michael`, `kokoro:af_heart`, `kokoro:am_adam`, `kokoro:af_sarah` — CPU, 0 VRAM)
-3. **Local AI Illustrator (GTX 1070 8 GB, Pascal `sm_61`):** `Lykon/dreamshaper-8` (`diffusers==0.31.0`, `torch==2.5.1+cu124`, `float32`, attention & VAE slicing)
+3. **Local AI Illustrator (GTX 1070 8 GB, Pascal `sm_61`):** `SG161222/Realistic_Vision_V5.1_noVAE` paired with `stabilityai/sd-vae-ft-mse` (pinned Hugging Face revisions, `diffusers==0.31.0`, `torch==2.5.1+cu124`, `float32`, `24 steps`, `CFG 6.0`, attention & VAE slicing)
 4. **Local Scriptwriter:** `Ollama` (`qwen2.5:7b`, auto-started on demand and unloaded via `keep_alive=0`)
 5. **Video Renderer:** `Remotion` (`remotion/`, `--gl=egl`)
 

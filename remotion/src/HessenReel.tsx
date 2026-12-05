@@ -661,7 +661,7 @@ export const HessenReel: React.FC<ReelProps> = (props) => {
     1,
     props.scenes.reduce((acc, s) => acc + Math.max(s.durationFrames, 1), 0)
   );
-  const baseMusicVol = props.musicVolume ?? 0.09;
+  const baseMusicVol = props.musicVolume ?? 0.07;
   const fadeInFrames = Math.round(props.fps * 1.0);
   const fadeOutFrames = Math.round(props.fps * 1.8);
 

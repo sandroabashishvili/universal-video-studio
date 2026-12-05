@@ -15,28 +15,6 @@ FORMAT_DIMENSIONS: dict[str, tuple[int, int]] = {
     "1:1": (1080, 1080),
 }
 
-VOICE_CATALOG: dict[str, list[dict[str, str]]] = {
-    "de-DE": [
-        {"id": "de-DE-ConradNeural", "label": "Conrad (DE · Männlich)"},
-        {"id": "de-DE-KatjaNeural", "label": "Katja (DE · Weiblich)"},
-        {"id": "de-DE-KillianNeural", "label": "Killian (DE · Männlich)"},
-        {"id": "de-DE-AmalaNeural", "label": "Amala (DE · Weiblich)"},
-    ],
-    "ka-GE": [
-        {"id": "ka-GE-GiorgiNeural", "label": "Giorgi (KA · კაცი)"},
-        {"id": "ka-GE-EkaNeural", "label": "Eka (KA · ქალი)"},
-    ],
-    "en-US": [
-        {"id": "en-US-AndrewNeural", "label": "Andrew (EN · Male)"},
-        {"id": "en-US-AvaNeural", "label": "Ava (EN · Female)"},
-        {"id": "en-US-GuyNeural", "label": "Guy (EN · Male)"},
-    ],
-    "ru-RU": [
-        {"id": "ru-RU-DmitryNeural", "label": "Dmitry (RU · Мужской)"},
-        {"id": "ru-RU-SvetlanaNeural", "label": "Svetlana (RU · Женский)"},
-    ],
-}
-
 
 @dataclass
 class ThemeConfig:
@@ -73,11 +51,11 @@ class VideoProject:
     format: str = "9:16"
     fps: int = 30
     language: str = "de-DE"
-    voice: str = "de-DE-ConradNeural"
-    speech_rate: str = "+4%"
+    voice: str = "kokoro:martin"
+    speech_rate: str = "+0%"
     subtitles: bool = True
     music_path: str = ""
-    music_volume: float = 0.11
+    music_volume: float = 0.07
     transition_duration: float = 0.30
     output_dir: str = ""
     output_filename: str = ""

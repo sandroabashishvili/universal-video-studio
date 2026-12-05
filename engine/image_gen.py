@@ -5,12 +5,19 @@ import os
 import time
 from pathlib import Path
 
+os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+os.environ.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", "60")
+
 DEFAULT_HF_CACHE = Path("/mnt/s/Video_Studio/models/hf_cache")
-DEFAULT_MODEL_ID = "Lykon/dreamshaper-8"
+DEFAULT_MODEL_ID = "SG161222/Realistic_Vision_V5.1_noVAE"
+DEFAULT_VAE_ID = "stabilityai/sd-vae-ft-mse"
+DEFAULT_IMAGE_STEPS = 24
+DEFAULT_GUIDANCE_SCALE = 6.0
 
 DEFAULT_NEGATIVE_PROMPT = (
+    "(deformed iris, deformed pupils, semi-realistic, cgi, 3d, render, sketch, cartoon, drawing, anime), "
     "text, watermark, logo, letters, words, blurry, low quality, deformed, distorted, "
-    "extra limbs, ugly, cartoon watermark, signature, border, frame, nsfw"
+    "extra limbs, ugly, signature, border, frame, futuristic sci-fi, nsfw"
 )
 
 ASPECT_GEN_SIZES: dict[str, tuple[int, int]] = {
@@ -24,33 +31,53 @@ def generate_images_batch(
     prompts: list[tuple[str, Path]],
     fmt: str = "9:16",
     model_id: str = DEFAULT_MODEL_ID,
-    steps: int = 20,
-    guidance_scale: float = 7.2,
+    steps: int = DEFAULT_IMAGE_STEPS,
+    guidance_scale: float = DEFAULT_GUIDANCE_SCALE,
     seed_base: int = 42,
 ) -> list[Path]:
-    """Generate a batch of local AI illustrations on GTX 1070 (FP32, NaN-safe)."""
+    """Generate a batch of local photorealistic illustrations on GTX 1070 (FP32, NaN-safe)."""
     if not prompts:
         return []
 
     cache_dir = DEFAULT_HF_CACHE
     cache_dir.mkdir(parents=True, exist_ok=True)
     os.environ["HF_HOME"] = str(cache_dir)
+    os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+    os.environ.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", "60")
 
     import torch
-    from diffusers import DPMSolverMultistepScheduler, StableDiffusionPipeline
+    from diffusers import AutoencoderKL, DPMSolverMultistepScheduler, StableDiffusionPipeline
 
     width, height = ASPECT_GEN_SIZES.get(fmt, (512, 768))
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
     print(f"[image_gen] Loading {model_id} on {device} (FP32 safe mode)...", flush=True)
     t_load = time.time()
-    pipe = StableDiffusionPipeline.from_pretrained(
-        model_id,
-        torch_dtype=torch.float32,
-        safety_checker=None,
-        requires_safety_checker=False,
-        cache_dir=str(cache_dir),
-    )
+    if model_id == DEFAULT_MODEL_ID:
+        vae = AutoencoderKL.from_pretrained(
+            "stabilityai/sd-vae-ft-mse",
+            revision="31f26fdeee1355a5c34592e401dd41e45d25a493",
+            torch_dtype=torch.float32,
+            cache_dir=str(cache_dir),
+        )
+        pipe = StableDiffusionPipeline.from_pretrained(
+            "SG161222/Realistic_Vision_V5.1_noVAE",
+            revision="1e9f017a7b1eaefb63a1900ea6c5953d2739fd21",
+            vae=vae,
+            torch_dtype=torch.float32,
+            safety_checker=None,
+            requires_safety_checker=False,
+            cache_dir=str(cache_dir),
+        )
+    else:
+        pipe = StableDiffusionPipeline.from_pretrained(
+            model_id,
+            revision="main",
+            torch_dtype=torch.float32,
+            safety_checker=None,
+            requires_safety_checker=False,
+            cache_dir=str(cache_dir),
+        )
     pipe.scheduler = DPMSolverMultistepScheduler.from_config(
         pipe.scheduler.config,
         algorithm_type="dpmsolver++",
@@ -68,8 +95,8 @@ def generate_images_batch(
             t0 = time.time()
             gen = torch.Generator(device=device).manual_seed(seed_base + idx * 101)
             styled_prompt = (
-                f"{prompt}, cinematic editorial photography, German regional news aesthetic, "
-                "sharp focus, rich natural lighting, high detail, 8k, no text"
+                f"RAW photo, {prompt}, documentary editorial photograph, shot on 35mm lens, "
+                "natural lighting, authentic textures, sharp focus, realistic colors, no text"
             )
             result = pipe(
                 prompt=styled_prompt,

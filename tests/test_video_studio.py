@@ -19,7 +19,9 @@ from adapters.hessen_aktuell import (  # noqa: E402
     _select_diverse_news,
     _truncate_sentences,
 )
+from engine.audio_bed import DEFAULT_MUSIC_VOLUME, resolve_music_track  # noqa: E402
 from engine.history import item_dedup_keys, load_seen_keys, record_posted_items  # noqa: E402
+from engine.image_gen import DEFAULT_MODEL_ID  # noqa: E402
 from engine.remotion_pipeline import _build_word_karaoke_chunks, _is_promo_pr  # noqa: E402
 from engine.schema import VideoProject, list_presets, load_preset  # noqa: E402
 from engine.scriptwriter import (  # noqa: E402
@@ -133,6 +135,18 @@ class VideoStudioUnitTests(unittest.TestCase):
         seen = item_dedup_keys(picked[0])
         picked2 = _select_diverse_jobs(jobs, count=3, exclude_keys=seen, today_dt=today, min_days_left=3)
         self.assertNotIn(picked[0]["item_id"], {x["item_id"] for x in picked2})
+
+    def test_music_bed_resolution_and_illustrator_default(self) -> None:
+        self.assertEqual(DEFAULT_MODEL_ID, "SG161222/Realistic_Vision_V5.1_noVAE")
+        self.assertLessEqual(DEFAULT_MUSIC_VOLUME, 0.08)
+        with tempfile.TemporaryDirectory() as td:
+            mdir = Path(td)
+            only_track = mdir / "hessen_01_from_here_on_in.mp3"
+            only_track.write_bytes(b"0" * 8192)
+            dt = datetime(2026, 12, 4)
+            # Even smartsignalhub falls back cleanly when only one favorite track remains
+            self.assertEqual(resolve_music_track({}, "smartsignalhub", "auto", dt, music_dir=mdir), only_track)
+            self.assertIsNone(resolve_music_track({}, "hessen_aktuell", "none", dt, music_dir=mdir))
 
 
 if __name__ == "__main__":
