@@ -106,16 +106,17 @@ def _resolve_locale_copy(
     resolved_preset: str,
     selected_count: int,
 ) -> dict[str, str]:
+    display_brand = preset.get("name") or preset.get("brand_name") or resolved_preset
     if detected_lang == "de":
         date_badge = dt.strftime("%d.%m.%Y")
         return {
             "date_badge": date_badge,
             "date_spoken": f"{dt.day}. {GERMAN_MONTHS[dt.month]}",
             "intro_badge": f"TAGESÜBERBLICK · {date_badge}",
-            "intro_sub": f"{selected_count} aktuelle Meldungen",
+            "intro_sub": f"{selected_count} aktuelle Meldungen aus Hessen" if domain_style == "hessen" else f"{selected_count} aktuelle Meldungen",
             "outro_badge": "MEHR INFOS",
             "outro_title": "Alle Details & Quellen",
-            "outro_body": f"Tägliche Updates auf {preset.get('brand_name', resolved_preset)}.",
+            "outro_body": f"Tägliche Updates auf {display_brand}.",
             "source_prefix": "Quelle",
         }
     date_badge = dt.strftime("%b %d, %Y").upper()
@@ -126,7 +127,7 @@ def _resolve_locale_copy(
         "intro_sub": f"{selected_count} key market stories today" if domain_style == "crypto" else f"{selected_count} key stories today",
         "outro_badge": "STAY UPDATED",
         "outro_title": "Live Signals & Full News" if domain_style == "crypto" else "Full Stories & Sources",
-        "outro_body": f"Daily intelligence and live dashboards at {preset.get('website') or preset.get('brand_name')}.",
+        "outro_body": f"Daily intelligence and live dashboards on {display_brand}." if domain_style == "crypto" else f"Daily stories and sources on {display_brand}.",
         "source_prefix": "Source",
     }
 
@@ -175,7 +176,7 @@ def _build_remotion_scenes(
     scenes: list[dict[str, Any]] = []
     intro_vo = (script.get("intro_voiceover") or f"Welcome to {preset.get('name')} for {locale['date_spoken']}.").strip()
     intro_wav = synthesize_local_piper(intro_vo, stage_dir / "audio_00.wav", voice_id=resolved_voice)
-    intro_dur = max(intro_wav.duration_sec + 0.55, 3.5)
+    intro_dur = max(intro_wav.duration_sec + 0.45, 3.0)
     scenes.append(
         {
             "kind": "intro",
@@ -228,7 +229,7 @@ def _build_remotion_scenes(
 
     outro_vo = (script.get("outro_voiceover") or locale["outro_body"]).strip()
     outro_wav = synthesize_local_piper(outro_vo, stage_dir / "audio_99.wav", voice_id=resolved_voice)
-    outro_dur = max(outro_wav.duration_sec + 0.85, 3.8)
+    outro_dur = max(outro_wav.duration_sec + 0.65, 3.2)
     scenes.append(
         {
             "kind": "outro",

@@ -98,7 +98,6 @@ const SceneView: React.FC<{
   dateLabel: string;
   website: string;
   logoFile: string;
-  coverHook?: string;
   showSubtitles: boolean;
   theme: ThemeProps;
 }> = ({
@@ -109,7 +108,6 @@ const SceneView: React.FC<{
   dateLabel,
   website,
   logoFile,
-  coverHook,
   showSubtitles,
   theme,
 }) => {
@@ -211,7 +209,7 @@ const SceneView: React.FC<{
               height: "100%",
               objectFit: "cover",
               transform: `scale(${scale}) translateX(${panX}px)`,
-              filter: scene.kind === "card" ? undefined : "brightness(0.62) saturate(0.55)",
+              filter: scene.kind === "card" ? undefined : "brightness(0.76) saturate(0.72)",
             }}
           />
         </AbsoluteFill>
@@ -223,7 +221,7 @@ const SceneView: React.FC<{
           background:
             scene.kind === "card"
               ? `linear-gradient(180deg, rgba(8,13,24,0.62) 0%, rgba(8,13,24,0.22) 32%, rgba(8,13,24,0.74) 64%, rgba(8,13,24,0.95) 100%)`
-              : `linear-gradient(180deg, rgba(8,13,24,0.86) 0%, rgba(10,17,32,0.80) 48%, rgba(8,13,24,0.96) 100%)`,
+              : `linear-gradient(180deg, rgba(8,13,24,0.72) 0%, rgba(10,17,32,0.62) 48%, rgba(8,13,24,0.90) 100%)`,
         }}
       />
       <div
@@ -411,36 +409,19 @@ const SceneView: React.FC<{
               height: 4,
               borderRadius: 99,
               background: theme.accent,
-              margin: "24px 0",
+              margin: "26px 0",
             }}
           />
-
-          {/* Calm high-legibility Lead Topic on Frame 0 / Intro */}
-          {coverHook ? (
-            <div
-              style={{
-                fontFamily: FONT_STACK,
-                fontSize: isVertical ? 40 : 32,
-                fontWeight: 700,
-                color: "#F1F5F9",
-                maxWidth: 860,
-                lineHeight: 1.28,
-                marginBottom: 14,
-                textShadow: "0 3px 14px rgba(0,0,0,0.75)",
-              }}
-            >
-              {coverHook}
-            </div>
-          ) : null}
 
           <div
             style={{
               fontFamily: FONT_STACK,
-              fontSize: isVertical ? 30 : 26,
-              fontWeight: 500,
-              color: theme.textSecondary,
+              fontSize: isVertical ? 38 : 30,
+              fontWeight: 700,
+              color: "#E2E8F0",
               maxWidth: 820,
               lineHeight: 1.35,
+              textShadow: "0 3px 14px rgba(0,0,0,0.75)",
               opacity: bodySpring,
             }}
           >
@@ -705,7 +686,6 @@ export const HessenReel: React.FC<ReelProps> = (props) => {
               dateLabel={props.dateLabel}
               website={props.website}
               logoFile={props.logoFile}
-              coverHook={props.coverHook}
               showSubtitles={showSubs}
               theme={props.theme}
             />

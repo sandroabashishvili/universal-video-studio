@@ -52,8 +52,14 @@ news_items_YYYY-MM-DD.json
   - TTS models: `S:\Video_Studio\models\tts\` (`/mnt/s/Video_Studio/models/tts/`)
   - Image model cache (`HF_HOME`): `S:\Video_Studio\models\hf_cache\` (`/mnt/s/Video_Studio/models/hf_cache/`)
 - **Optional royalty-free background music (`--music auto`):** `S:\Video_Studio\music\` (`/mnt/s/Video_Studio/music/`)
-- **Cross-day story history (prevents repeat coverage):** `S:\Video_Studio\state\posted_history.json`
+- **Cross-day story & upload history (prevents repeat coverage & duplicate uploads):**
+  - `S:\Video_Studio\state\posted_history.json`
+  - `S:\Video_Studio\state\youtube_upload_history.json`
+  - `S:\Video_Studio\state\facebook_upload_history.json`
+- **OAuth / API secrets (strictly outside Git & backups):** `S:\Video_Studio\secrets\` (`youtube_client_secret.json`, `youtube_token_*.json`, `facebook_pages_tokens.json`)
+- **Channel branding assets:** `S:\Video_Studio\branding\`
 - **Rendered videos:** `S:\Video_Studio\output\` (`/mnt/s/Video_Studio/output/`)
+- **Automated Daily Publishing (`run_daily_all.sh`, Windows Task Scheduler 19:00):** Renders all 3 reels, uploads to YouTube Shorts (`publisher/youtube_uploader.py`, Data API v3, `public` + SRT + thumbnail), and publishes native Facebook Reels (`publisher/facebook_uploader.py`, Meta Graph API v27.0, never-expiring Page tokens).
 
 ## Approved Local Models
 

@@ -38,7 +38,6 @@ def _build_job_scenes(
     img_jobs: list[tuple[str, Path]],
     date_badge: str,
     date_spoken: str,
-    total_open: int,
     jobs_website: str,
     resolved_voice: str,
     stage_dir: Path,
@@ -46,18 +45,15 @@ def _build_job_scenes(
     fps: int,
 ) -> list[dict[str, Any]]:
     scenes: list[dict[str, Any]] = []
-    intro_vo = (
-        f"{len(selected)} neue Jobs in Hessen am {date_spoken} — "
-        "alle Stellen richten sich an alle Geschlechter."
-    )
+    intro_vo = f"{len(selected)} neue Jobs in Hessen am {date_spoken}."
     intro_wav = synthesize_local_piper(intro_vo, stage_dir / "audio_00.wav", voice_id=resolved_voice)
-    intro_dur = max(intro_wav.duration_sec + 0.55, 3.8)
+    intro_dur = max(intro_wav.duration_sec + 0.45, 3.0)
     scenes.append(
         {
             "kind": "intro",
             "badge": f"JOBS IN HESSEN · {date_badge}",
             "title": "Hessen Aktuell · Jobs",
-            "body": f"{total_open} offene Stellen im öffentlichen Dienst",
+            "body": "Aktuelle Stellen im öffentlichen Dienst",
             "source": "",
             "mediaFile": f"{run_id}/scene_00_intro.png",
             "audioFile": f"{run_id}/audio_00.wav",
@@ -114,18 +110,15 @@ def _build_job_scenes(
             }
         )
 
-    outro_vo = (
-        f"Alle {total_open} offenen Stellen und die direkten Bewerbungslinks findest du auf Hessen Aktuell im Bereich Jobs. "
-        "Folge für das nächste Job-Update!"
-    )
+    outro_vo = "Alle Stellen und Bewerbungslinks auf Hessen Aktuell. Bis zum nächsten Update!"
     outro_wav = synthesize_local_piper(outro_vo, stage_dir / "audio_99.wav", voice_id=resolved_voice)
-    outro_dur = max(outro_wav.duration_sec + 0.85, 3.8)
+    outro_dur = max(outro_wav.duration_sec + 0.65, 3.2)
     scenes.append(
         {
             "kind": "outro",
             "badge": "JETZT BEWERBEN",
             "title": "Alle Jobs & Bewerbungslinks",
-            "body": f"{total_open} geprüfte Stellen im öffentlichen Dienst in Hessen.",
+            "body": "Geprüfte Stellenangebote im öffentlichen Dienst in Hessen.",
             "source": jobs_website,
             "mediaFile": f"{run_id}/scene_00_intro.png",
             "audioFile": f"{run_id}/audio_99.wav",
@@ -209,7 +202,7 @@ def run_full_local_hessen_jobs_reel(
     generate_images_batch(img_jobs, fmt=fmt, steps=image_steps, seed_base=seed_base)
 
     remotion_scenes = _build_job_scenes(
-        selected, img_jobs, date_badge, date_spoken, total_open, jobs_website, resolved_voice, stage_dir, run_id, fps
+        selected, img_jobs, date_badge, date_spoken, jobs_website, resolved_voice, stage_dir, run_id, fps
     )
     first_card = next((s for s in remotion_scenes if s.get("kind") == "card"), None)
     raw_hook = (first_card.get("title") or "").strip() if first_card else ""

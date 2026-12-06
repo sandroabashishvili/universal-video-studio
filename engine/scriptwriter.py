@@ -296,17 +296,17 @@ STRICT RULES:
 
 Respond ONLY with valid JSON in this exact structure:
 {{
-  "intro_voiceover": "Welcome to {brand_name} for {date_spoken}. Here are three key stories moving the market today.",
+  "intro_voiceover": "{brand_name} for {date_spoken} — three stories moving the market today.",
   "stories": [
 {example_stories}
   ],
-  "outro_voiceover": "Full breakdown and live signals are available on {brand_name}. Follow for daily updates."
+  "outro_voiceover": "Live signals and full news on {brand_name}. Follow for daily updates."
 }}
 
 NEWS ITEMS:
 {json.dumps(compact_items, ensure_ascii=False, indent=2)}
 """
-        fallback_outro = f"Full details and live updates are on {brand_name}. Follow for tomorrow's briefing."
+        fallback_outro = f"Live signals and full news on {brand_name}. Follow for daily updates."
     else:
         example_stories = ",\n".join(
             f"""    {{
@@ -343,17 +343,17 @@ SEHR WICHTIG — EINZIGARTIGE BILD-PROMPTS ("image_prompt", auf ENGLISCH):
 
 Antworte AUSSCHLIESSLICH mit gültigem JSON exakt in dieser Struktur:
 {{
-  "intro_voiceover": "Willkommen bei {brand_name} am {date_spoken}. Hier sind drei wichtige Meldungen aus der Region.",
+  "intro_voiceover": "{brand_name} am {date_spoken} — drei Meldungen aus der Region.",
   "stories": [
 {example_stories}
   ],
-  "outro_voiceover": "Alle Details und Quellen findest du auf {brand_name}. Bis zum nächsten Update!"
+  "outro_voiceover": "Alle Quellen auf {brand_name}. Bis zum nächsten Update!"
 }}
 
 MELDUNGEN:
 {json.dumps(compact_items, ensure_ascii=False, indent=2)}
 """
-        fallback_outro = f"Alle Details und Originalquellen findest du auf {brand_name}. Bis zum nächsten Update!"
+        fallback_outro = f"Alle Quellen auf {brand_name}. Bis zum nächsten Update!"
 
     with ensure_ollama_running() as available:
         chosen_model = pick_best_model(available, preferred=model)

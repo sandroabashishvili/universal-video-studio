@@ -50,6 +50,30 @@ def main() -> int:
     p_from.add_argument("--lang", default="auto", choices=["auto", "de", "en"], help="Language or 'auto' from file")
     _add_common_render_args(p_from)
 
+    p_yt = sub.add_parser(
+        "youtube-upload",
+        help="Authorize or automatically upload rendered videos to YouTube via official Data API v3",
+    )
+    p_yt.add_argument("--auth", choices=["hessen", "smartsignalhub"], default=None, help="Run one-time OAuth login for a channel")
+    p_yt.add_argument("--channel", choices=["hessen", "smartsignalhub"], default=None, help="Target YouTube channel")
+    p_yt.add_argument("--all", action="store_true", help="Upload latest pending videos for ALL configured channels")
+    p_yt.add_argument("--video", type=Path, default=None, help="Upload one specific MP4 file instead of auto-selecting latest")
+    p_yt.add_argument("--privacy", choices=["private", "unlisted", "public"], default="public", help="YouTube privacy status (default: public)")
+    p_yt.add_argument("--dry-run", action="store_true", help="Preview title, tags, and files without uploading")
+    p_yt.add_argument("--force", action="store_true", help="Re-upload even if already recorded in youtube_upload_history.json")
+
+    p_fb = sub.add_parser(
+        "facebook-upload",
+        help="Configure permanent Page tokens or upload rendered Reels to Facebook Pages via Meta Graph API",
+    )
+    p_fb.add_argument("--setup", action="store_true", help="Interactive hidden-input setup for never-expiring Page tokens")
+    p_fb.add_argument("--verify", action="store_true", help="Verify saved Facebook Page Access Tokens against Graph API")
+    p_fb.add_argument("--page", choices=["hessen", "smartsignalhub"], default=None, help="Target Facebook Page")
+    p_fb.add_argument("--all", action="store_true", help="Upload latest pending Reels for ALL configured Facebook Pages")
+    p_fb.add_argument("--video", type=Path, default=None, help="Upload one specific MP4 file instead of auto-selecting latest")
+    p_fb.add_argument("--dry-run", action="store_true", help="Preview caption and files without uploading")
+    p_fb.add_argument("--force", action="store_true", help="Re-upload even if already recorded in facebook_upload_history.json")
+
     args = parser.parse_args()
 
     if args.command == "hessen-animated":
@@ -105,6 +129,69 @@ def main() -> int:
             keep_stage_files=args.keep_stage,
         )
         print(f"ANIMATED_VIDEO_OK: {out_mp4}")
+        return 0
+
+    if args.command == "youtube-upload":
+        from publisher.youtube_uploader import (
+            authorize_channel,
+            find_latest_videos_for_channel,
+            upload_video_to_youtube,
+        )
+
+        if args.auth:
+            authorize_channel(args.auth)
+            return 0
+
+        channels = ["hessen", "smartsignalhub"] if args.all else ([args.channel] if args.channel else [])
+        if not channels:
+            parser.error("Specify --auth <channel>, --channel <channel>, or --all")
+
+        for ch in channels:
+            videos = [args.video] if (args.video and len(channels) == 1) else find_latest_videos_for_channel(ch)
+            if not videos:
+                print(f"[youtube] No rendered MP4 found for channel '{ch}'", flush=True)
+                continue
+            for vp in videos:
+                upload_video_to_youtube(
+                    video_path=vp,
+                    channel_key=ch,
+                    privacy=args.privacy,
+                    dry_run=args.dry_run,
+                    force=args.force,
+                )
+        return 0
+
+    if args.command == "facebook-upload":
+        from publisher.facebook_uploader import (
+            find_latest_videos_for_page,
+            setup_facebook_tokens_interactive,
+            upload_reel_to_facebook,
+            verify_tokens,
+        )
+
+        if args.setup:
+            setup_facebook_tokens_interactive()
+            return 0
+
+        if args.verify:
+            return 0 if verify_tokens() else 1
+
+        pages = ["hessen", "smartsignalhub"] if args.all else ([args.page] if args.page else [])
+        if not pages:
+            parser.error("Specify --setup, --verify, --page <page>, or --all")
+
+        for pg in pages:
+            videos = [args.video] if (args.video and len(pages) == 1) else find_latest_videos_for_page(pg)
+            if not videos:
+                print(f"[facebook] No rendered MP4 found for page '{pg}'", flush=True)
+                continue
+            for vp in videos:
+                upload_reel_to_facebook(
+                    video_path=vp,
+                    page_key=pg,
+                    dry_run=args.dry_run,
+                    force=args.force,
+                )
         return 0
 
     return 1

@@ -30,6 +30,12 @@ from engine.scriptwriter import (  # noqa: E402
     _strip_bureau_prefixes,
     detect_language_from_items,
 )
+from publisher.youtube_uploader import (  # noqa: E402
+    CHANNEL_PROFILES,
+    load_upload_history,
+    parse_caption_file,
+    save_upload_record,
+)
 
 
 class VideoStudioUnitTests(unittest.TestCase):
@@ -147,6 +153,28 @@ class VideoStudioUnitTests(unittest.TestCase):
             # Even smartsignalhub falls back cleanly when only one favorite track remains
             self.assertEqual(resolve_music_track({}, "smartsignalhub", "auto", dt, music_dir=mdir), only_track)
             self.assertIsNone(resolve_music_track({}, "hessen_aktuell", "none", dt, music_dir=mdir))
+
+    def test_youtube_caption_parser_and_upload_history(self) -> None:
+        self.assertEqual(CHANNEL_PROFILES["hessen"]["expected_channel_id"], "UCcJoANobqS4iNJYIMPjkudQ")
+        self.assertEqual(CHANNEL_PROFILES["smartsignalhub"]["expected_channel_id"], "UCJwaOJjOB8deVttOv1zsgIw")
+        with tempfile.TemporaryDirectory() as td:
+            cap = Path(td) / "sample_caption.txt"
+            cap.write_text(
+                "TITEL:\nPalais Bellevue Kultur | Hessen Aktuell (05.12.2026)\n\n"
+                "BESCHREIBUNG:\nDie wichtigsten Meldungen.\n\n#HessenAktuell #Kassel #Shorts\n",
+                encoding="utf-8",
+            )
+            meta = parse_caption_file(cap)
+            self.assertLessEqual(len(meta["title"]), 100)
+            self.assertIn("#Shorts", meta["title"])
+            self.assertIn("HessenAktuell", meta["tags"])
+
+            hist_path = Path(td) / "yt_history.json"
+            fake_vid = Path(td) / "demo.mp4"
+            fake_vid.write_bytes(b"mp4")
+            save_upload_record(fake_vid, "hessen", "abc123XYZ", "private", path=hist_path)
+            loaded = load_upload_history(hist_path)
+            self.assertEqual(loaded[str(fake_vid.resolve())]["video_id"], "abc123XYZ")
 
 
 if __name__ == "__main__":

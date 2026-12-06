@@ -1,6 +1,6 @@
 # Video Studio — ყოველდღიური ბრძანებების ცნობარი
 
-განახლებულია: 2026-12-04. ყველა `bash` ბრძანება Ubuntu/WSL ტერმინალისთვისაა.
+განახლებულია: 2026-12-05. ყველა `bash` ბრძანება Ubuntu/WSL ტერმინალისთვისაა.
 ბრძანებები საჭიროების მიხედვით გაუშვი; მთელი ფაილი ერთიანად არ გაუშვა.
 `~` და `_` წინ უკუღმა დახრილი ხაზი არ დაამატო.
 
@@ -153,7 +153,55 @@ wsl -d Ubuntu -- /home/sandro/workspace_tools/video_studio/run_video.sh /home/sa
 
 ---
 
-## 6. Remotion ვიზუალური პრევიუ (სურვილისამებრ)
+## 6. YouTube ავტომატური ატვირთვა (`YouTube Data API v3`)
+
+ერთჯერადი OAuth ავტორიზაცია თითოეულ ბრენდ-არხზე (ბრაუზერში აირჩიე შესაბამისი არხი; ტოკენები ინახება მხოლოდ `S:\Video_Studio\secrets\`-ში):
+
+```bash
+~/workspace_tools/video_studio/run_youtube_upload.sh --auth hessen
+~/workspace_tools/video_studio/run_youtube_upload.sh --auth smartsignalhub
+```
+
+დღის მზა ვიდეოების ატვირთვა (`--privacy public` default-ია; ატვირთავს `MP4` + სათაური/აღწერა/ჰეშთეგები + `SRT` სუბტიტრები + ქავერი):
+
+```bash
+# სატესტო შემოწმება ატვირთვის გარეშე:
+~/workspace_tools/video_studio/run_youtube_upload.sh --all --dry-run
+
+# სამივე უახლესი ვიდეოს ატვირთვა (პირდაპირ Public):
+~/workspace_tools/video_studio/run_youtube_upload.sh --all
+
+# სურვილისამებრ Private რეჟიმში ატვირთვა:
+~/workspace_tools/video_studio/run_youtube_upload.sh --all --privacy private
+
+# სრული ყოველდღიური ციკლი (3 ვიდეოს რენდერი + YouTube Shorts + Facebook Reels ატვირთვა, დღეში მაქს. 1-ჯერ):
+~/workspace_tools/video_studio/run_daily_all.sh
+~/workspace_tools/video_studio/run_daily_all.sh --force
+```
+
+### Facebook Pages Reels ავტომატური ატვირთვა (`Meta Graph API v27.0`)
+
+უვადო (Never-Expiring) Page Access Token-ები ინახება მხოლოდ `S:\Video_Studio\secrets\facebook_pages_tokens.json`-ში (ორივე გვერდი: `Hessen Aktuell` `1411568702049237`, `Bitcoin Live Signals` `949608845119263`):
+
+```bash
+# ერთჯერადი დაფარული ტოკენების შენახვა (ან განახლება):
+~/workspace_tools/video_studio/run_facebook_upload.sh --setup
+
+# შენახული Page Token-ების ცოცხალი გადამოწმება:
+~/workspace_tools/video_studio/run_facebook_upload.sh --verify
+
+# სატესტო შემოწმება ატვირთვის გარეშე:
+~/workspace_tools/video_studio/run_facebook_upload.sh --all --dry-run
+
+# სამივე უახლესი ვიდეოს ატვირთვა Facebook Reels-ზე (დუბლიკატების დაცვით):
+~/workspace_tools/video_studio/run_facebook_upload.sh --all
+```
+
+*(Windows Task Scheduler-ში დარეგისტრირებულია ავტომატური დავალება **`Universal Video Studio Daily`** ყოველდღე **19:00**-ზე — ავტომატურად არენდერებს 3 ვიდეოს და ტვირთავს როგორც **YouTube Shorts**-ზე, ისე **Facebook Reels**-ზე. თუ კომპიუტერი იმ დროს გამორთულია, ჩართვისთანავე ერთხელ გაეშვება. ლოგები: `S:\Video_Studio\state\daily_logs\`.)*
+
+---
+
+## 7. Remotion ვიზუალური პრევიუ (სურვილისამებრ)
 
 ```bash
 cd ~/workspace_tools/video_studio/remotion && npx remotion studio
@@ -163,7 +211,7 @@ Ctrl+C აჩერებს სტუდიას.
 
 ---
 
-## 7. დიაგნოსტიკა და ხარისხის შემოწმება
+## 8. დიაგნოსტიკა და ხარისხის შემოწმება
 
 GPU და თავისუფალი VRAM:
 

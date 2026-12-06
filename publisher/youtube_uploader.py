@@ -1,0 +1,291 @@
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+DEFAULT_SECRETS_DIR = Path("/mnt/s/Video_Studio/secrets")
+DEFAULT_CLIENT_SECRET = DEFAULT_SECRETS_DIR / "youtube_client_secret.json"
+DEFAULT_UPLOAD_HISTORY = Path("/mnt/s/Video_Studio/state/youtube_upload_history.json")
+DEFAULT_OUTPUT_ROOT = Path("/mnt/s/Video_Studio/output")
+
+YOUTUBE_SCOPES = [
+    "https://www.googleapis.com/auth/youtube.upload",
+    "https://www.googleapis.com/auth/youtube.force-ssl",
+    "https://www.googleapis.com/auth/youtube.readonly",
+]
+
+CHANNEL_PROFILES: dict[str, dict[str, Any]] = {
+    "hessen": {
+        "label": "Hessen Aktuell",
+        "expected_channel_id": "UCcJoANobqS4iNJYIMPjkudQ",
+        "token_file": "youtube_token_hessen.json",
+        "default_language": "de",
+        "category_id": "25",  # News & Politics
+        "output_subdirs": ["hessen_aktuell_animated", "hessen_jobs_animated"],
+    },
+    "smartsignalhub": {
+        "label": "SmartSignalHub · Bitcoin Live Signals",
+        "expected_channel_id": "UCJwaOJjOB8deVttOv1zsgIw",
+        "token_file": "youtube_token_smartsignalhub.json",
+        "default_language": "en",
+        "category_id": "25",  # News & Politics
+        "output_subdirs": ["smartsignalhub_animated"],
+    },
+}
+
+
+def parse_caption_file(caption_path: Path, fallback_title: str = "Daily Update") -> dict[str, Any]:
+    """Parse generated *_caption.txt into YouTube title (<=100 chars), description, and tags."""
+    if not caption_path.exists():
+        return {"title": fallback_title[:100], "description": "", "tags": []}
+
+    raw = caption_path.read_text(encoding="utf-8").strip()
+    title_match = re.search(r"^(?:TITEL|TITLE):\s*\n(.+?)(?:\n\n|\Z)", raw, flags=re.MULTILINE | re.DOTALL)
+    desc_match = re.search(r"^(?:BESCHREIBUNG|DESCRIPTION):\s*\n(.+)\Z", raw, flags=re.MULTILINE | re.DOTALL)
+
+    title = re.sub(r"\s+", " ", title_match.group(1)).strip() if title_match else fallback_title
+    description = desc_match.group(1).strip() if desc_match else raw
+
+    if "#shorts" not in title.lower():
+        if len(title) > 92:
+            title = title[:89].rstrip(" |,-") + "..."
+        title = f"{title} #Shorts"
+    if len(title) > 100:
+        title = title[:97].rstrip(" |,-") + "..."
+
+    tags: list[str] = []
+    seen: set[str] = set()
+    for tag in re.findall(r"#([A-Za-z0-9ÄÖÜäöüß_]+)", raw):
+        low = tag.lower()
+        if low not in seen:
+            seen.add(low)
+            tags.append(tag)
+        if sum(len(t) + 1 for t in tags) > 420:
+            tags.pop()
+            break
+
+    return {"title": title, "description": description[:4900], "tags": tags}
+
+
+def load_upload_history(path: Path = DEFAULT_UPLOAD_HISTORY) -> dict[str, dict[str, Any]]:
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_upload_record(
+    video_path: Path,
+    channel_key: str,
+    video_id: str,
+    privacy: str,
+    path: Path = DEFAULT_UPLOAD_HISTORY,
+) -> None:
+    history = load_upload_history(path)
+    key = str(video_path.resolve())
+    history[key] = {
+        "channel": channel_key,
+        "video_id": video_id,
+        "url": f"https://youtu.be/{video_id}",
+        "privacy": privacy,
+        "uploaded_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def find_latest_videos_for_channel(
+    channel_key: str,
+    output_root: Path = DEFAULT_OUTPUT_ROOT,
+) -> list[Path]:
+    """Return the most recent MP4 from each output folder belonging to channel_key."""
+    profile = CHANNEL_PROFILES[channel_key]
+    found: list[Path] = []
+    for sub in profile["output_subdirs"]:
+        base = output_root / sub
+        if not base.exists():
+            continue
+        day_dirs = sorted((d for d in base.iterdir() if d.is_dir()), reverse=True)
+        for d in day_dirs:
+            mp4s = sorted(d.glob("*.mp4"))
+            if mp4s:
+                found.append(mp4s[-1])
+                break
+    return found
+
+
+def _get_authenticated_service(
+    channel_key: str,
+    client_secret_path: Path = DEFAULT_CLIENT_SECRET,
+    secrets_dir: Path = DEFAULT_SECRETS_DIR,
+    force_reauth: bool = False,
+):
+    from google.auth.transport.requests import Request
+    from google.oauth2.credentials import Credentials
+    from google_auth_oauthlib.flow import InstalledAppFlow
+    from googleapiclient.discovery import build
+
+    profile = CHANNEL_PROFILES[channel_key]
+    token_path = secrets_dir / profile["token_file"]
+    creds = None
+
+    if token_path.exists() and not force_reauth:
+        creds = Credentials.from_authorized_user_file(str(token_path), YOUTUBE_SCOPES)
+
+    if not creds or not creds.valid:
+        if creds and creds.expired and creds.refresh_token and not force_reauth:
+            creds.refresh(Request())
+        else:
+            if not client_secret_path.exists():
+                raise FileNotFoundError(
+                    f"YouTube OAuth client secret not found at {client_secret_path}. "
+                    "Download your Desktop OAuth JSON from Google Cloud Console and save it there."
+                )
+            flow = InstalledAppFlow.from_client_secrets_file(str(client_secret_path), YOUTUBE_SCOPES)
+            print(
+                f"[youtube] Opening local OAuth login for '{profile['label']}' "
+                f"(select Brand Account '{profile['label']}' in browser!)...",
+                flush=True,
+            )
+            creds = flow.run_local_server(port=0, open_browser=False)
+        token_path.parent.mkdir(parents=True, exist_ok=True)
+        token_path.write_text(creds.to_json(), encoding="utf-8")
+
+    service = build("youtube", "v3", credentials=creds)
+    me = service.channels().list(part="snippet", mine=True).execute()
+    items = me.get("items") or []
+    if not items:
+        raise RuntimeError(f"Authorized Google account has no YouTube channel for '{channel_key}'.")
+
+    actual_id = items[0]["id"]
+    actual_title = items[0]["snippet"]["title"]
+    expected_id = profile["expected_channel_id"]
+    if expected_id and actual_id != expected_id:
+        raise RuntimeError(
+            f"Channel mismatch for '{channel_key}': authorized '{actual_title}' ({actual_id}), "
+            f"expected '{profile['label']}' ({expected_id}). Re-run with --auth {channel_key} and pick the right channel."
+        )
+    print(f"[youtube] Verified channel: {actual_title} ({actual_id})", flush=True)
+    return service
+
+
+def authorize_channel(
+    channel_key: str,
+    client_secret_path: Path = DEFAULT_CLIENT_SECRET,
+    secrets_dir: Path = DEFAULT_SECRETS_DIR,
+) -> None:
+    _get_authenticated_service(
+        channel_key=channel_key,
+        client_secret_path=client_secret_path,
+        secrets_dir=secrets_dir,
+        force_reauth=True,
+    )
+
+
+def upload_video_to_youtube(
+    video_path: Path,
+    channel_key: str,
+    privacy: str = "public",
+    dry_run: bool = False,
+    force: bool = False,
+    history_path: Path = DEFAULT_UPLOAD_HISTORY,
+    client_secret_path: Path = DEFAULT_CLIENT_SECRET,
+    secrets_dir: Path = DEFAULT_SECRETS_DIR,
+) -> str | None:
+    """Upload MP4 + SRT captions + optional thumbnail to YouTube with duplicate protection."""
+    src = Path(video_path).expanduser().resolve()
+    if not src.exists():
+        raise FileNotFoundError(f"Video file not found: {src}")
+
+    history = load_upload_history(history_path)
+    if not force and str(src) in history:
+        prev = history[str(src)]
+        print(f"[youtube] Already uploaded: {src.name} -> {prev.get('url')} (skipping)", flush=True)
+        return prev.get("video_id")
+
+    profile = CHANNEL_PROFILES[channel_key]
+    caption_txt = src.with_name(f"{src.stem}_caption.txt")
+    srt_file = src.with_suffix(".srt")
+    thumb_file = src.with_name(f"{src.stem}_thumbnail.png")
+
+    meta = parse_caption_file(caption_txt, fallback_title=src.stem)
+    if dry_run:
+        print(f"[youtube][DRY-RUN] Channel: {profile['label']} ({profile['expected_channel_id']})", flush=True)
+        print(f"[youtube][DRY-RUN] Video:   {src.name} | Privacy: {privacy}", flush=True)
+        print(f"[youtube][DRY-RUN] Title:   {meta['title']}", flush=True)
+        print(f"[youtube][DRY-RUN] Tags:    {', '.join(meta['tags'][:8])}", flush=True)
+        print(f"[youtube][DRY-RUN] SRT:     {srt_file.exists()} | Thumb: {thumb_file.exists()}", flush=True)
+        return None
+
+    from googleapiclient.http import MediaFileUpload
+
+    service = _get_authenticated_service(
+        channel_key=channel_key,
+        client_secret_path=client_secret_path,
+        secrets_dir=secrets_dir,
+    )
+
+    body = {
+        "snippet": {
+            "title": meta["title"],
+            "description": meta["description"],
+            "tags": meta["tags"],
+            "categoryId": profile["category_id"],
+            "defaultLanguage": profile["default_language"],
+            "defaultAudioLanguage": profile["default_language"],
+        },
+        "status": {
+            "privacyStatus": privacy,
+            "embeddable": True,
+            "publicStatsViewable": True,
+            "selfDeclaredMadeForKids": False,
+        },
+    }
+
+    print(f"[youtube] Uploading {src.name} -> {profile['label']} (privacy={privacy})...", flush=True)
+    media = MediaFileUpload(str(src), mimetype="video/mp4", chunksize=4 * 1024 * 1024, resumable=True)
+    req = service.videos().insert(part="snippet,status", body=body, media_body=media)
+    response = None
+    while response is None:
+        status, response = req.next_chunk()
+        if status:
+            print(f"[youtube] Upload progress: {int(status.progress() * 100)}%", flush=True)
+
+    video_id = response["id"]
+    print(f"[youtube] Uploaded OK: https://youtu.be/{video_id}", flush=True)
+
+    if srt_file.exists():
+        try:
+            cap_media = MediaFileUpload(str(srt_file), mimetype="application/octet-stream")
+            service.captions().insert(
+                part="snippet",
+                body={
+                    "snippet": {
+                        "videoId": video_id,
+                        "language": profile["default_language"],
+                        "name": "Original",
+                        "isDraft": False,
+                    }
+                },
+                media_body=cap_media,
+            ).execute()
+            print(f"[youtube] Attached SRT subtitles ({profile['default_language']})", flush=True)
+        except Exception as exc:
+            print(f"[youtube] Warning: SRT upload skipped ({exc})", flush=True)
+
+    if thumb_file.exists():
+        try:
+            thumb_media = MediaFileUpload(str(thumb_file), mimetype="image/png")
+            service.thumbnails().set(videoId=video_id, media_body=thumb_media).execute()
+            print("[youtube] Attached custom thumbnail", flush=True)
+        except Exception as exc:
+            print(f"[youtube] Note: custom thumbnail skipped (verify channel phone if needed): {exc}", flush=True)
+
+    save_upload_record(src, channel_key=channel_key, video_id=video_id, privacy=privacy, path=history_path)
+    return video_id
