@@ -74,6 +74,17 @@ def main() -> int:
     p_fb.add_argument("--dry-run", action="store_true", help="Preview caption and files without uploading")
     p_fb.add_argument("--force", action="store_true", help="Re-upload even if already recorded in facebook_upload_history.json")
 
+    p_ig = sub.add_parser(
+        "instagram-upload",
+        help="Verify linked Instagram Business accounts or publish Reels via Meta Graph API resumable upload",
+    )
+    p_ig.add_argument("--verify", action="store_true", help="Verify linked Instagram Business accounts against Graph API")
+    p_ig.add_argument("--page", choices=["hessen", "smartsignalhub"], default=None, help="Target linked brand profile")
+    p_ig.add_argument("--all", action="store_true", help="Upload latest pending Reels for ALL linked Instagram accounts")
+    p_ig.add_argument("--video", type=Path, default=None, help="Upload one specific MP4 file instead of auto-selecting latest")
+    p_ig.add_argument("--dry-run", action="store_true", help="Preview caption and files without uploading")
+    p_ig.add_argument("--force", action="store_true", help="Re-upload even if already recorded in instagram_upload_history.json")
+
     args = parser.parse_args()
 
     if args.command == "hessen-animated":
@@ -187,6 +198,34 @@ def main() -> int:
                 continue
             for vp in videos:
                 upload_reel_to_facebook(
+                    video_path=vp,
+                    page_key=pg,
+                    dry_run=args.dry_run,
+                    force=args.force,
+                )
+        return 0
+
+    if args.command == "instagram-upload":
+        from publisher.instagram_uploader import (
+            find_latest_videos_for_instagram,
+            upload_reel_to_instagram,
+            verify_instagram_tokens,
+        )
+
+        if args.verify:
+            return 0 if verify_instagram_tokens() else 1
+
+        pages = ["hessen", "smartsignalhub"] if args.all else ([args.page] if args.page else [])
+        if not pages:
+            parser.error("Specify --verify, --page <page>, or --all")
+
+        for pg in pages:
+            videos = [args.video] if (args.video and len(pages) == 1) else find_latest_videos_for_instagram(pg)
+            if not videos:
+                print(f"[instagram] No rendered MP4 found for '{pg}'", flush=True)
+                continue
+            for vp in videos:
+                upload_reel_to_instagram(
                     video_path=vp,
                     page_key=pg,
                     dry_run=args.dry_run,

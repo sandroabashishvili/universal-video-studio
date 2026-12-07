@@ -48,6 +48,10 @@ def parse_caption_file(caption_path: Path, fallback_title: str = "Daily Update")
 
     title = re.sub(r"\s+", " ", title_match.group(1)).strip() if title_match else fallback_title
     description = desc_match.group(1).strip() if desc_match else raw
+    is_german = bool(re.search(r"^(?:TITEL|BESCHREIBUNG):", raw, flags=re.MULTILINE)) or "Hinweis:" in description
+    profile_cta = "Link im Kanalprofil" if is_german else "Link in channel profile"
+    # YouTube Shorts disables clickable URLs inside descriptions; point viewers to clickable channel profile links
+    description = re.sub(r"https?://\S+", profile_cta, description)
 
     if "#shorts" not in title.lower():
         if len(title) > 92:

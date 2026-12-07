@@ -10,6 +10,22 @@ DEFAULT_STATE_DIR = Path("/mnt/s/Video_Studio/state")
 DEFAULT_HISTORY_PATH = DEFAULT_STATE_DIR / "posted_history.json"
 MAX_ENTRIES_PER_PRESET = 600
 
+_TITLE_STOPWORDS = frozenset(
+    {
+        "the", "and", "for", "with", "from", "that", "this", "will", "have", "has", "are",
+        "was", "were", "over", "into", "after", "amid", "says", "said", "new", "more", "out",
+        "der", "die", "das", "und", "für", "fuer", "mit", "von", "vom", "auf", "den", "des",
+        "dem", "ein", "eine", "einer", "wird", "werden", "nicht", "auch", "aus", "bei", "über",
+        "ueber", "nach", "zum", "zur", "neue", "neuer", "neues",
+    }
+)
+
+
+def title_content_tokens(title: str) -> set[str]:
+    """Return meaningful lowercase content words (>=3 chars, excluding common DE/EN stopwords)."""
+    words = re.findall(r"[a-z0-9äöüß]{3,}", (title or "").lower())
+    return {w for w in words if w not in _TITLE_STOPWORDS}
+
 
 def item_dedup_keys(item: dict[str, Any]) -> set[str]:
     """Return stable deduplication keys for a news/job item."""
@@ -22,6 +38,32 @@ def item_dedup_keys(item: dict[str, Any]) -> set[str]:
     if title:
         keys.add(f"title:{title}")
     return keys
+
+
+def is_item_seen(
+    item: dict[str, Any],
+    seen_keys: set[str] | None,
+    similarity_threshold: float = 0.55,
+) -> bool:
+    """Return True if item matches seen_keys by exact key OR fuzzy title-token overlap."""
+    if not seen_keys:
+        return False
+    if item_dedup_keys(item) & seen_keys:
+        return True
+    cand_tokens = title_content_tokens(str(item.get("title") or ""))
+    if len(cand_tokens) < 3:
+        return False
+    for k in seen_keys:
+        if not k.startswith("title:"):
+            continue
+        prev_tokens = title_content_tokens(k[6:])
+        if len(prev_tokens) < 3:
+            continue
+        overlap = len(cand_tokens & prev_tokens)
+        denom = min(len(cand_tokens), len(prev_tokens))
+        if overlap >= 3 and (overlap / denom) >= similarity_threshold:
+            return True
+    return False
 
 
 def _load_raw(path: Path = DEFAULT_HISTORY_PATH) -> dict[str, list[dict[str, Any]]]:

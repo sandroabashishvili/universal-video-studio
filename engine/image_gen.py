@@ -11,17 +11,18 @@ os.environ.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", "60")
 DEFAULT_HF_CACHE = Path("/mnt/s/Video_Studio/models/hf_cache")
 DEFAULT_MODEL_ID = "SG161222/Realistic_Vision_V5.1_noVAE"
 DEFAULT_VAE_ID = "stabilityai/sd-vae-ft-mse"
-DEFAULT_IMAGE_STEPS = 24
+DEFAULT_IMAGE_STEPS = 26
 DEFAULT_GUIDANCE_SCALE = 6.0
 
 DEFAULT_NEGATIVE_PROMPT = (
+    "(person, people, human, humans, man, woman, crowd, face, faces, portrait, hands, fingers, silhouette), "
     "(deformed iris, deformed pupils, semi-realistic, cgi, 3d, render, sketch, cartoon, drawing, anime), "
-    "text, watermark, logo, letters, words, blurry, low quality, deformed, distorted, "
-    "extra limbs, ugly, signature, border, frame, futuristic sci-fi, nsfw"
+    "text, letters, numbers, words, chart, graph, spreadsheet, table, ticker, newspaper, watermark, logo, "
+    "blurry, low quality, deformed, distorted, extra limbs, ugly, signature, border, frame, futuristic sci-fi, nsfw"
 )
 
 ASPECT_GEN_SIZES: dict[str, tuple[int, int]] = {
-    "9:16": (512, 768),
+    "9:16": (512, 896),
     "16:9": (768, 512),
     "1:1": (640, 640),
 }
@@ -95,8 +96,8 @@ def generate_images_batch(
             t0 = time.time()
             gen = torch.Generator(device=device).manual_seed(seed_base + idx * 101)
             styled_prompt = (
-                f"RAW photo, {prompt}, documentary editorial photograph, shot on 35mm lens, "
-                "natural lighting, authentic textures, sharp focus, realistic colors, no text"
+                f"RAW photo, {prompt}, architectural editorial photograph, 35mm lens, "
+                "natural light, sharp focus, realistic colors"
             )
             result = pipe(
                 prompt=styled_prompt,

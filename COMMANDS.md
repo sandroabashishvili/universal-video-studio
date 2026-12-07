@@ -197,7 +197,22 @@ wsl -d Ubuntu -- /home/sandro/workspace_tools/video_studio/run_video.sh /home/sa
 ~/workspace_tools/video_studio/run_facebook_upload.sh --all
 ```
 
-*(Windows Task Scheduler-ში დარეგისტრირებულია ავტომატური დავალება **`Universal Video Studio Daily`** ყოველდღე **19:00**-ზე — ავტომატურად არენდერებს 3 ვიდეოს და ტვირთავს როგორც **YouTube Shorts**-ზე, ისე **Facebook Reels**-ზე. თუ კომპიუტერი იმ დროს გამორთულია, ჩართვისთანავე ერთხელ გაეშვება. ლოგები: `S:\Video_Studio\state\daily_logs\`.)*
+### Instagram Business Reels ავტომატური ატვირთვა (`Meta Graph API v27.0` + `rclone` დროებითი staging)
+
+იყენებს იმავე უვადო Page Access Token-ს `S:\Video_Studio\secrets\facebook_pages_tokens.json`-იდან (`@hessenaktuellde`, ხოლო `smartsignalhub` ავტომატურად ჩაირთვება როგორც კი Facebook Page-ს მიებმება და `--setup` განმეორდება):
+
+```bash
+# მიბმული Instagram Business ანგარიშების ცოცხალი გადამოწმება:
+~/workspace_tools/video_studio/run_instagram_upload.sh --verify
+
+# სატესტო შემოწმება ატვირთვის გარეშე:
+~/workspace_tools/video_studio/run_instagram_upload.sh --all --dry-run
+
+# უახლესი ვიდეოების ატვირთვა Instagram Reels-ზე (დუბლიკატების დაცვით + temp ფაილის ავტო-წაშლით):
+~/workspace_tools/video_studio/run_instagram_upload.sh --all
+```
+
+*(Windows Task Scheduler-ში დარეგისტრირებულია ავტომატური დავალება **`Universal Video Studio Daily`** ყოველდღე **19:00**-ზე — ავტომატურად არენდერებს 3 ვიდეოს და ტვირთავს **YouTube Shorts**-ზე, **Facebook Reels**-ზე და **Instagram Reels**-ზე. თუ კომპიუტერი იმ დროს გამორთულია, ჩართვისთანავე ერთხელ გაეშვება. ლოგები: `S:\Video_Studio\state\daily_logs\`.)*
 
 ---
 

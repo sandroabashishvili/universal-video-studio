@@ -1,17 +1,40 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
 import subprocess
 import time
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Any, Iterator
 
 import requests
 
 OLLAMA_BASE = "http://127.0.0.1:11434"
 OLLAMA_URL = f"{OLLAMA_BASE}/api/generate"
-DEFAULT_OLLAMA_MODEL = "qwen2.5:7b"
+DEFAULT_OLLAMA_MODEL = "gemma3:12b"
+
+
+def resolve_ollama_binary() -> str:
+    """Prefer OLLAMA_BIN or the newest user-installed ~/.local/opt/ollama-*/bin/ollama, else PATH."""
+    env_bin = (os.environ.get("OLLAMA_BIN") or "").strip()
+    if env_bin and Path(env_bin).is_file() and os.access(env_bin, os.X_OK):
+        return env_bin
+
+    opt_dir = Path.home() / ".local" / "opt"
+    if opt_dir.is_dir():
+        candidates: list[tuple[tuple[int, ...], Path]] = []
+        for entry in opt_dir.glob("ollama-*/bin/ollama"):
+            if entry.is_file() and os.access(entry, os.X_OK):
+                nums = tuple(int(n) for n in re.findall(r"\d+", entry.parent.parent.name))
+                candidates.append((nums, entry))
+        if candidates:
+            candidates.sort(key=lambda pair: pair[0], reverse=True)
+            return str(candidates[0][1])
+
+    return shutil.which("ollama") or "ollama"
 
 _DE_MARKERS = {
     "der", "die", "das", "und", "für", "mit", "von", "auf", "den", "des",
@@ -58,8 +81,9 @@ def ensure_ollama_running(base_url: str = OLLAMA_BASE) -> Iterator[list[str]]:
         yield existing
         return
 
+    ollama_bin = resolve_ollama_binary()
     proc = subprocess.Popen(
-        ["ollama", "serve"],
+        [ollama_bin, "serve"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -84,7 +108,7 @@ def ensure_ollama_running(base_url: str = OLLAMA_BASE) -> Iterator[list[str]]:
 def pick_best_model(available: list[str], preferred: str | None = None) -> str:
     if preferred and preferred in available:
         return preferred
-    for candidate in ["gemma3:4b", "gemma3:12b", "qwen2.5:7b", "llama3.1:8b", "qwen2.5-coder:7b"]:
+    for candidate in ["gemma3:12b", "gemma3:4b", "qwen3:8b", "qwen2.5:7b", "llama3.1:8b"]:
         for m in available:
             if m == candidate or m.startswith(candidate + ":"):
                 return m
@@ -100,6 +124,19 @@ _DE_PROMPT_STOPWORDS = {
     "mit", "für", "von", "vom", "zum", "zur", "stadtteil", "parkanlage", "gebäude",
     "straße", "nahaufnahmen", "texte", "fachwerk", "steinfassade", "meldungen",
 }
+
+
+def _transliterate_umlauts(text: str) -> str:
+    """Transliterate German proper-noun umlauts to ASCII for English CLIP encoders."""
+    return (
+        text.replace("Ä", "Ae")
+        .replace("Ö", "Oe")
+        .replace("Ü", "Ue")
+        .replace("ä", "ae")
+        .replace("ö", "oe")
+        .replace("ü", "ue")
+        .replace("ß", "ss")
+    )
 
 
 def _looks_german_prompt(text: str) -> bool:
@@ -137,47 +174,60 @@ def _find_ungrounded_numbers(source_item: dict[str, Any], story: dict[str, Any],
     return gen_nums - src_nums
 
 
+def _has_people_or_text_wall(prompt: str) -> bool:
+    """Detect human/crowd or text-heavy chart/board terms that degrade SD 1.5 realism."""
+    return bool(
+        re.search(
+            r"\b(?:people|person|persons|human|humans|workers?|employees?|staff|traders?|officials?|"
+            r"politicians?|senators?|legislators?|crowd|audience|man|men|woman|women|face|faces|hands?|"
+            r"charts?|graphs?|spreadsheets?|ledgers?|tickers?|data\s+sheets?|data\s+boards?|screens?\s+showing)\b",
+            prompt,
+            flags=re.IGNORECASE,
+        )
+    )
+
+
 def _direct_visual_scenes(
     compact_items: list[dict[str, Any]],
     domain_style: str,
     chosen_model: str,
-    timeout: int = 120,
+    timeout: int = 180,
 ) -> dict[int, str]:
     """Dedicated English-only Visual Director that designs concrete photo scenes for Stable Diffusion."""
     if domain_style == "crypto":
         style_note = (
-            "Modern editorial finance and technology photography matching the exact financial, macro, "
-            "energy, regulatory, or crypto subject of each individual story."
+            "Modern editorial architectural and still-life photography strictly depicting the exact "
+            "real-world institution, city, landmark, or physical object belonging to THAT specific story "
+            "— completely empty of people and text screens, NEVER inventing unrelated themes."
         )
     elif domain_style == "hessen_jobs":
         style_note = (
-            "Authentic modern German workplace photography matching the exact profession, tools, "
-            "and real physical work environment of each individual job opening."
+            "Authentic modern German architectural and empty interior photography matching the exact "
+            "profession, tools, and physical environment of each individual job opening — completely empty of people."
         )
     else:
         style_note = (
-            "Authentic German documentary photojournalism in Hesse matching the exact real-world "
-            "location, architecture, or civic subject of each individual news story."
+            "Authentic German documentary architectural and urban photography in Hesse matching the exact "
+            "real-world location, landmark, or civic subject of each individual news story — completely empty of people."
         )
     example_visuals = ",\n".join(
-        f'    {{"index": {i + 1}, "image_prompt": "Detailed 18-28 word ENGLISH documentary photograph description for story {i + 1} (no German words)"}}'
+        f'    {{"index": {i + 1}, "image_prompt": "Detailed 18-28 word ENGLISH architectural or object photograph description for story {i + 1} (no people, no text, no German)"}}'
         for i in range(len(compact_items))
     )
-    director_prompt = f"""You are a senior documentary photojournalist and Visual Art Director preparing image generation prompts for Stable Diffusion (which ONLY understands English).
+    director_prompt = f"""You are a senior architectural and documentary Art Director preparing image generation prompts for Stable Diffusion (which ONLY understands English).
 
 Read ALL {len(compact_items)} items below (which may be in German or English) and design ONE unique, concrete, realistic ENGLISH photograph prompt for EACH of the {len(compact_items)} items.
 
 STRICT RULES:
 1. EXACT COUNT: Return EXACTLY {len(compact_items)} items in "visuals" (index 1 through {len(compact_items)}).
-2. ENGLISH ONLY: Translate EVERY German job title, department, or term into plain English. NEVER copy raw German words, gender asterisks (*in), or umlauts (ä/ö/ü/ß) into "image_prompt".
-3. STRICT SUBJECT MATCH: Base every prompt strictly on THAT specific item's own title, department, and summary (concrete foreground subject, authentic setting, natural daylight or dusk lighting, 35mm documentary camera angle — 18 to 28 English words). NEVER invent unrelated rooms, sci-fi buildings, or police uniforms unless the item is explicitly about them.
-4. NATURAL COMPOSITION: Keep every environment warm, authentic, and well-lit. Prefer inviting architectural, interior, workplace, or object framing — or natural people seen from behind or side at work — rather than tiny distant front-facing people.
-5. COMPLETELY DISTINCT: Every item must depict a totally different visual subject and setting.
-6. PHOTOJOURNALISM STYLE: {style_note}
-7. LEGAL & SAFETY COMPLIANCE:
-   - NEVER depict real named politicians, public officials, or recognizable individuals.
-   - NEVER show company logos, brand trademarks, readable signs, watermarks, or computer screens with text.
-   - NEVER show graphic violence, blood, injured people, or severe accident gore — keep street/police scenes calm and documentary.
+2. ENGLISH ONLY: Translate EVERY German term into plain English. NEVER copy raw German words, gender asterisks (*in), or umlauts (ä/ö/ü/ß) into "image_prompt".
+3. STRICT SUBJECT MATCH: Base every prompt strictly on THAT specific item's own title, department, and summary (concrete foreground subject, authentic architecture or physical object, natural daylight or dusk lighting, 35mm lens — 18 to 28 English words).
+4. STRICTLY ZERO PEOPLE & ZERO FACES: NEVER depict people, workers, employees, traders, officials, politicians, crowds, silhouettes, faces, or hands. Always photograph empty architecture, landmarks, streets, interiors, vehicles, infrastructure, nature, or close-up physical objects.
+5. STRICTLY ZERO TEXT WALLS OR CHARTS: NEVER describe spreadsheets, stock tickers, data tables, graphs, newspapers, documents, or computer screens displaying numbers or text. Use real-world architectural landmarks, glass facades, vaults, bridges, skylines, or clean physical objects instead.
+6. COMPLETELY DISTINCT: Every item must depict a totally different visual subject and setting.
+7. PHOTOGRAPHY STYLE: {style_note}
+8. LEGAL & SAFETY COMPLIANCE:
+   - NEVER show company logos, brand trademarks, readable signs, watermarks, or graphic violence.
 
 Respond ONLY with valid JSON:
 {{
@@ -189,54 +239,66 @@ Respond ONLY with valid JSON:
 ITEMS:
 {json.dumps(compact_items, ensure_ascii=False, indent=2)}
 """
-    for attempt in range(1, 3):
-        print(f"[art_director] Designing English visual scenes with {chosen_model} (attempt {attempt})...", flush=True)
-        resp = requests.post(
-            OLLAMA_URL,
-            json={
-                "model": chosen_model,
-                "prompt": director_prompt,
-                "format": "json",
-                "stream": False,
-                "keep_alive": 0,
-                "options": {"temperature": 0.35 if attempt == 1 else 0.5, "num_ctx": 4096},
-            },
-            timeout=timeout,
-        )
-        resp.raise_for_status()
-        raw_text = (resp.json().get("response") or "").strip()
-        match = re.search(r"\{.*\}", raw_text, flags=re.DOTALL)
-        if not match:
-            continue
-        parsed = json.loads(match.group(0))
-        visuals = parsed.get("visuals") or parsed.get("prompts") or []
-        if not isinstance(visuals, list) or len(visuals) < len(compact_items):
-            continue
-        out: dict[int, str] = {}
-        for i, entry in enumerate(visuals[: len(compact_items)]):
-            idx = int(entry.get("index", i + 1))
-            p = re.sub(r"\s+", " ", str(entry.get("image_prompt") or "")).strip()
-            p = re.sub(r",?\s*[^,]*(?:\blogo\b|\bwatermark\b|\bwarning sticker\b|\bsignage\b)[^,]*", "", p, flags=re.IGNORECASE).strip(" ,")
-            p = re.sub(r"\b\w*[*:]innen\b|\b\w*[*:]in\b", "", p, flags=re.IGNORECASE)
-            p = re.sub(r"\s+", " ", p).strip(" ,")
-            if p:
-                out[idx] = p
-        vals = list(out.values())
-        has_german = any(_looks_german_prompt(v) for v in vals)
-        has_dups = len({v.lower()[:55] for v in vals}) < len(vals)
-        if len(out) >= len(compact_items) and not has_german and not has_dups:
-            for k in sorted(out):
-                print(f"[art_director] Scene {k}: {out[k]}", flush=True)
-            return out
-        print(
-            f"[art_director] Retry check: count={len(out)}/{len(compact_items)} has_german={has_german} has_dups={has_dups}",
-            flush=True,
-        )
-        if attempt == 2 and out:
-            for k in sorted(out):
-                print(f"[art_director] Scene {k} (final): {out[k]}", flush=True)
-            return out
-    return {}
+    try:
+        for attempt in range(1, 3):
+            print(f"[art_director] Designing English visual scenes with {chosen_model} (attempt {attempt})...", flush=True)
+            resp = requests.post(
+                OLLAMA_URL,
+                json={
+                    "model": chosen_model,
+                    "prompt": director_prompt,
+                    "format": "json",
+                    "stream": False,
+                    "keep_alive": "2m" if attempt == 1 else 0,
+                    "options": {"temperature": 0.35 if attempt == 1 else 0.5, "num_ctx": 4096},
+                },
+                timeout=timeout,
+            )
+            resp.raise_for_status()
+            raw_text = (resp.json().get("response") or "").strip()
+            match = re.search(r"\{.*\}", raw_text, flags=re.DOTALL)
+            if not match:
+                continue
+            parsed = json.loads(match.group(0))
+            visuals = parsed.get("visuals") or parsed.get("prompts") or []
+            if not isinstance(visuals, list) or len(visuals) < len(compact_items):
+                continue
+            out: dict[int, str] = {}
+            for i, entry in enumerate(visuals[: len(compact_items)]):
+                idx = int(entry.get("index", i + 1))
+                p = re.sub(r"\s+", " ", str(entry.get("image_prompt") or "")).strip()
+                p = re.sub(r",?\s*[^,]*(?:\blogo\b|\bwatermark\b|\bwarning sticker\b|\bsignage\b)[^,]*", "", p, flags=re.IGNORECASE).strip(" ,")
+                p = re.sub(r",?\s*\b(?:without|no)\s+(?:any\s+)?(?:people|humans?|persons?|crowds?|text|screens?)\b", "", p, flags=re.IGNORECASE)
+                p = re.sub(r"\b\w*[*:]innen\b|\b\w*[*:]in\b", "", p, flags=re.IGNORECASE)
+                p = _transliterate_umlauts(p)
+                p = re.sub(r"\s+", " ", p).strip(" ,.")
+                if p:
+                    out[idx] = p
+            vals = list(out.values())
+            has_german = any(_looks_german_prompt(v) for v in vals)
+            has_dups = len({v.lower()[:55] for v in vals}) < len(vals)
+            has_people = any(_has_people_or_text_wall(v) for v in vals)
+            if len(out) >= len(compact_items) and not has_german and not has_dups and not has_people:
+                for k in sorted(out):
+                    print(f"[art_director] Scene {k}: {out[k]}", flush=True)
+                return out
+            print(
+                f"[art_director] Retry check: count={len(out)}/{len(compact_items)} "
+                f"has_german={has_german} has_dups={has_dups} has_people={has_people}",
+                flush=True,
+            )
+            if attempt == 2 and out:
+                for k in sorted(out):
+                    if _has_people_or_text_wall(out[k]):
+                        out[k] = f"{out[k]}, completely empty architectural scene with no people and no screens"
+                    print(f"[art_director] Scene {k} (final): {out[k]}", flush=True)
+                return out
+        return {}
+    finally:
+        try:
+            requests.post(OLLAMA_URL, json={"model": chosen_model, "keep_alive": 0}, timeout=5)
+        except Exception:
+            pass
 
 
 def rewrite_news_to_script(
@@ -246,7 +308,7 @@ def rewrite_news_to_script(
     brand_name: str = "Hessen Aktuell",
     domain_style: str = "hessen",
     model: str | None = None,
-    timeout: int = 180,
+    timeout: int = 240,
 ) -> dict[str, Any]:
     """Use local Ollama to turn raw news items into lively narration (DE or EN) + clean visual prompts."""
     compact_items = [
@@ -423,7 +485,7 @@ MELDUNGEN:
 def direct_job_visual_prompts(
     jobs: list[dict[str, Any]],
     model: str | None = None,
-    timeout: int = 120,
+    timeout: int = 180,
 ) -> dict[int, str]:
     """Run the English Art Director for municipal job openings (workplace scenes, zero text)."""
     compact = [

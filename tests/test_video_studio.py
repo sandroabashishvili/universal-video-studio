@@ -161,13 +161,17 @@ class VideoStudioUnitTests(unittest.TestCase):
             cap = Path(td) / "sample_caption.txt"
             cap.write_text(
                 "TITEL:\nPalais Bellevue Kultur | Hessen Aktuell (05.12.2026)\n\n"
-                "BESCHREIBUNG:\nDie wichtigsten Meldungen.\n\n#HessenAktuell #Kassel #Shorts\n",
+                "BESCHREIBUNG:\nDie wichtigsten Meldungen.\n"
+                "Alle Details & Originalquellen: https://sandro-abashishvili.de/hessen-aktuell\n\n"
+                "#HessenAktuell #Kassel #Shorts\n",
                 encoding="utf-8",
             )
             meta = parse_caption_file(cap)
             self.assertLessEqual(len(meta["title"]), 100)
             self.assertIn("#Shorts", meta["title"])
             self.assertIn("HessenAktuell", meta["tags"])
+            self.assertNotIn("https://", meta["description"])
+            self.assertIn("Link im Kanalprofil", meta["description"])
 
             hist_path = Path(td) / "yt_history.json"
             fake_vid = Path(td) / "demo.mp4"
@@ -175,6 +179,30 @@ class VideoStudioUnitTests(unittest.TestCase):
             save_upload_record(fake_vid, "hessen", "abc123XYZ", "private", path=hist_path)
             loaded = load_upload_history(hist_path)
             self.assertEqual(loaded[str(fake_vid.resolve())]["video_id"], "abc123XYZ")
+
+    def test_fuzzy_duplicate_story_and_people_prompt_guard(self) -> None:
+        from engine.history import is_item_seen
+        from engine.scriptwriter import (
+            DEFAULT_OLLAMA_MODEL,
+            _has_people_or_text_wall,
+            _transliterate_umlauts,
+            pick_best_model,
+            resolve_ollama_binary,
+        )
+
+        yesterday = {"item_id": "old-1", "title": "Bitcoin Developers Push Post-Quantum Security"}
+        seen = item_dedup_keys(yesterday)
+        reworded_today = {"item_id": "new-99", "title": "Bitcoin developers commit to post-quantum security"}
+        unrelated = {"item_id": "new-100", "title": "European Central Bank holds rates steady"}
+
+        self.assertTrue(is_item_seen(reworded_today, seen))
+        self.assertFalse(is_item_seen(unrelated, seen))
+        self.assertTrue(_has_people_or_text_wall("Office employees reviewing charts at desks"))
+        self.assertFalse(_has_people_or_text_wall("Glass facade of a modern courthouse in California at dusk"))
+        self.assertEqual(DEFAULT_OLLAMA_MODEL, "gemma3:12b")
+        self.assertEqual(pick_best_model(["qwen2.5:7b", "gemma3:12b"]), "gemma3:12b")
+        self.assertTrue(bool(resolve_ollama_binary()))
+        self.assertEqual(_transliterate_umlauts("Wilhelmshöher Allee, Gießen"), "Wilhelmshoeher Allee, Giessen")
 
 
 if __name__ == "__main__":

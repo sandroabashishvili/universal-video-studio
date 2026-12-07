@@ -18,7 +18,7 @@ from adapters.hessen_aktuell import (
 )
 from engine.audio_bed import resolve_music_track, stage_music_bed
 from engine.captions import _build_word_karaoke_chunks, _write_master_srt, _write_upload_caption
-from engine.history import item_dedup_keys, load_seen_keys, record_posted_items
+from engine.history import is_item_seen, item_dedup_keys, load_seen_keys, record_posted_items
 from engine.image_gen import DEFAULT_IMAGE_STEPS, generate_images_batch
 from engine.schema import DEFAULT_OUTPUT_ROOT, FORMAT_DIMENSIONS, STUDIO_ROOT, load_preset
 from engine.scriptwriter import detect_language_from_items, rewrite_news_to_script
@@ -51,12 +51,12 @@ def _select_generic_news(
     pool = non_promo if len(non_promo) >= count else items
 
     if exclude_keys:
-        unseen = [it for it in pool if not (item_dedup_keys(it) & exclude_keys)]
+        unseen = [it for it in pool if not is_item_seen(it, exclude_keys)]
         if len(unseen) >= count:
             pool = unseen
 
     def score(it: dict[str, Any]) -> tuple[int, int, int, str]:
-        is_unseen = 1 if (not exclude_keys or not (item_dedup_keys(it) & exclude_keys)) else 0
+        is_unseen = 0 if is_item_seen(it, exclude_keys) else 1
         title = (it.get("title") or "").lower()
         summary = (it.get("summary") or "").strip()
         high_signal = 1 if any(
@@ -73,14 +73,13 @@ def _select_generic_news(
 
     ranked = sorted(pool, key=score, reverse=True)
     chosen: list[dict[str, Any]] = []
-    seen_titles: set[str] = set()
+    chosen_keys: set[str] = set()
     for it in ranked:
         if len(chosen) >= count:
             break
-        t = (it.get("title") or "").strip().lower()
-        if t and t not in seen_titles:
+        if not is_item_seen(it, chosen_keys):
             chosen.append(it)
-            seen_titles.add(t)
+            chosen_keys.update(item_dedup_keys(it))
     return chosen
 
 

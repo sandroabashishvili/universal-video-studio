@@ -56,17 +56,24 @@ class FacebookUploaderTests(unittest.TestCase):
             _mock_resp(
                 {
                     "data": [
-                        {"id": "1411568702049237", "name": "Hessen Aktuell", "access_token": "hessen_perm_tok"},
+                        {
+                            "id": "1411568702049237",
+                            "name": "Hessen Aktuell",
+                            "access_token": "hessen_perm_tok",
+                            "instagram_business_account": {"id": "17841456974266360", "username": "hessenaktuellde"},
+                        },
                         {"id": "949608845119263", "name": "Bitcoin Live Signals", "access_token": "btc_perm_tok"},
                     ]
                 }
             ),
+            _mock_resp({"data": {"is_valid": True, "expires_at": 1800000000, "scopes": ["instagram_content_publish"]}}),
             _mock_resp({"data": {"is_valid": True, "expires_at": 0, "scopes": ["pages_manage_posts"]}}),
             _mock_resp({"data": {"is_valid": True, "expires_at": 0, "scopes": ["pages_manage_posts"]}}),
         ]
         res = exchange_for_permanent_page_tokens("1622690782476451", "secret", "short_tok")
-        self.assertEqual(set(res.keys()), {"hessen", "smartsignalhub"})
+        self.assertEqual(set(res.keys()), {"hessen", "smartsignalhub", "_meta_user"})
         self.assertEqual(res["hessen"]["expires_at"], 0)
+        self.assertEqual(res["hessen"]["instagram_username"], "hessenaktuellde")
         self.assertEqual(res["smartsignalhub"]["access_token"], "btc_perm_tok")
 
     @patch("publisher.facebook_uploader.requests.post")

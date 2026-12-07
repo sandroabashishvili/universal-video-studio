@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from engine.history import item_dedup_keys
+from engine.history import is_item_seen
 
 HESSEN_ROOT = Path("/home/sandro/portfolio_projects/hessen_aktuell")
 NEWS_DATA_DIR = HESSEN_ROOT / "shared/data/news"
@@ -117,7 +117,7 @@ def _select_diverse_news(
     pool = real_items if len(real_items) >= count else items
 
     if exclude_keys:
-        unseen = [it for it in pool if not (item_dedup_keys(it) & exclude_keys)]
+        unseen = [it for it in pool if not is_item_seen(it, exclude_keys)]
         if len(unseen) >= count:
             pool = unseen
         elif unseen:
@@ -125,7 +125,7 @@ def _select_diverse_news(
             pool = unseen + seen_fallback
 
     def score(it: dict) -> tuple[int, int, int, int, str]:
-        is_unseen = 1 if (not exclude_keys or not (item_dedup_keys(it) & exclude_keys)) else 0
+        is_unseen = 0 if is_item_seen(it, exclude_keys) else 1
         summary = (it.get("summary") or "").strip()
         title = (it.get("title") or "").strip()
         good_summary = 1 if len(summary) >= 75 else 0
@@ -229,7 +229,7 @@ def _select_diverse_jobs(
         pool = list(items)
 
     def score(it: dict) -> tuple[int, int, int, int, int]:
-        unseen = 1 if (not exclude_keys or not (item_dedup_keys(it) & exclude_keys)) else 0
+        unseen = 0 if is_item_seen(it, exclude_keys) else 1
         has_dept = 1 if (it.get("department") or "").strip() else 0
         has_pay = 1 if (it.get("pay_grade") or "").strip() else 0
         has_emp = 1 if (it.get("employment_type") or "").strip() else 0

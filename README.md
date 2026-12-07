@@ -9,7 +9,7 @@
 ```text
 news_items_YYYY-MM-DD.json
   → Story Selection & Cross-Day Deduplication (max 1 police item, promo/stub filters)
-  → Local Ollama Scriptwriter (qwen2.5:7b, auto DE/EN language detection)
+  → Local Ollama Scriptwriter (gemma3:12b, auto DE/EN language detection)
   → Local AI Illustrator on GTX 1070 (SG161222/Realistic_Vision_V5.1_noVAE + sd-vae-ft-mse, FP32 safe mode)
   → Local Neural TTS (Kokoro-82M German Martin / English Michael + FFmpeg broadcast mastering & normalized music bed)
   → Remotion EGL Renderer (MP4 + Standalone Cover Thumbnail + Master SRT + Upload Caption)
@@ -56,17 +56,18 @@ news_items_YYYY-MM-DD.json
   - `S:\Video_Studio\state\posted_history.json`
   - `S:\Video_Studio\state\youtube_upload_history.json`
   - `S:\Video_Studio\state\facebook_upload_history.json`
+  - `S:\Video_Studio\state\instagram_upload_history.json`
 - **OAuth / API secrets (strictly outside Git & backups):** `S:\Video_Studio\secrets\` (`youtube_client_secret.json`, `youtube_token_*.json`, `facebook_pages_tokens.json`)
 - **Channel branding assets:** `S:\Video_Studio\branding\`
 - **Rendered videos:** `S:\Video_Studio\output\` (`/mnt/s/Video_Studio/output/`)
-- **Automated Daily Publishing (`run_daily_all.sh`, Windows Task Scheduler 19:00):** Renders all 3 reels, uploads to YouTube Shorts (`publisher/youtube_uploader.py`, Data API v3, `public` + SRT + thumbnail), and publishes native Facebook Reels (`publisher/facebook_uploader.py`, Meta Graph API v27.0, never-expiring Page tokens).
+- **Automated Daily Publishing (`run_daily_all.sh`, Windows Task Scheduler 19:00):** Renders all 3 reels, uploads to YouTube Shorts (`publisher/youtube_uploader.py`, Data API v3, `public` + SRT + thumbnail), publishes native Facebook Reels (`publisher/facebook_uploader.py`, Meta Graph API v27.0, never-expiring Page tokens), and publishes Instagram Business Reels (`publisher/instagram_uploader.py`, async `video_url` via temporary `rclone` staging with automatic cleanup).
 
 ## Approved Local Models
 
 1. **German TTS (default):** `Kokoro-82M ONNX German Martin` (`kokoro:martin`, pinned Hugging Face revision, official German normalizer, `0.28s` sentence pauses, `speed=1.10`, FFmpeg broadcast EQ/loudnorm; `piper:thorsten_emotional` available as fallback)
 2. **English TTS (default):** `Kokoro-82M ONNX v1.0` (`kokoro:am_michael`, `kokoro:af_heart`, `kokoro:am_adam`, `kokoro:af_sarah` — CPU, 0 VRAM)
 3. **Local AI Illustrator (GTX 1070 8 GB, Pascal `sm_61`):** `SG161222/Realistic_Vision_V5.1_noVAE` paired with `stabilityai/sd-vae-ft-mse` (pinned Hugging Face revisions, `diffusers==0.31.0`, `torch==2.5.1+cu124`, `float32`, `24 steps`, `CFG 6.0`, attention & VAE slicing)
-4. **Local Scriptwriter:** `Ollama` (`qwen2.5:7b`, auto-started on demand and unloaded via `keep_alive=0`)
+4. **Local Scriptwriter:** `Ollama` (`gemma3:12b`, auto-started on demand via newest local Ollama binary and unloaded via `keep_alive=0`)
 5. **Video Renderer:** `Remotion` (`remotion/`, `--gl=egl`)
 
 ## Clean Setup / Disaster Recovery

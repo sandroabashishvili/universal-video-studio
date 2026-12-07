@@ -59,10 +59,12 @@ echo "[daily] [4/5] Uploading pending videos to YouTube (privacy=${PRIVACY})..."
 # 5. Upload all pending videos to Facebook Pages as Reels (when tokens are configured)
 FB_TOKENS_FILE="/mnt/s/Video_Studio/secrets/facebook_pages_tokens.json"
 if [[ -f "${FB_TOKENS_FILE}" ]]; then
-  echo "[daily] [5/5] Uploading pending videos to Facebook Pages (Reels)..."
+  echo "[daily] [5/6] Uploading pending videos to Facebook Pages (Reels)..."
   "${STUDIO_DIR}/run_facebook_upload.sh" --all || echo "[daily] Warning: Facebook Reels upload failed (YouTube upload already succeeded)."
+  echo "[daily] [6/6] Uploading pending videos to linked Instagram Business accounts (Reels)..."
+  "${STUDIO_DIR}/run_instagram_upload.sh" --all || echo "[daily] Warning: Instagram Reels upload failed (YouTube/Facebook already processed)."
 else
-  echo "[daily] [5/5] Skipping Facebook Reels upload (tokens not configured yet at ${FB_TOKENS_FILE})."
+  echo "[daily] [5/6] Skipping Facebook & Instagram Reels upload (tokens not configured yet at ${FB_TOKENS_FILE})."
 fi
 
 printf '%s\n' "${TODAY_ISO}" > "${MARKER_FILE}"

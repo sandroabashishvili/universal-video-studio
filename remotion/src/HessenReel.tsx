@@ -34,14 +34,14 @@ const KaraokeSubtitles: React.FC<{
     config: { damping: 16, stiffness: 220, mass: 0.6 },
   });
 
-  // Safe zone: bottom 275px on 9:16 stays cleanly above TikTok / Reels / Shorts UI controls
+  // Safe zone: bottom 510px on 9:16 sits cleanly above YouTube Shorts / Facebook / Instagram Reels captions
   return (
     <div
       style={{
         position: "absolute",
         left: isVertical ? 56 : 120,
-        right: isVertical ? 110 : 120,
-        bottom: isVertical ? 275 : 54,
+        right: isVertical ? 135 : 120,
+        bottom: isVertical ? 510 : 54,
         display: "flex",
         justifyContent: "center",
         pointerEvents: "none",
@@ -354,7 +354,7 @@ const SceneView: React.FC<{
             alignItems: "center",
             justifyContent: "center",
             padding: `0 ${padX}px`,
-            paddingBottom: isVertical ? 170 : 40,
+            paddingBottom: isVertical ? 340 : 40,
             textAlign: "center",
           }}
         >
@@ -440,7 +440,7 @@ const SceneView: React.FC<{
             alignItems: "center",
             justifyContent: "center",
             padding: `0 ${padX}px`,
-            paddingBottom: isVertical ? 170 : 40,
+            paddingBottom: isVertical ? 340 : 40,
             textAlign: "center",
           }}
         >
@@ -511,8 +511,8 @@ const SceneView: React.FC<{
           style={{
             position: "absolute",
             left: padX,
-            right: isVertical ? 104 : padX,
-            bottom: isVertical ? 470 : 185,
+            right: isVertical ? 130 : padX,
+            bottom: isVertical ? 670 : 185,
             transform: `translateY(${interpolate(cardSpring, [0, 1], [70, 0])}px) scale(${interpolate(cardSpring, [0, 1], [0.96, 1])})`,
             opacity: cardSpring,
           }}

@@ -144,7 +144,11 @@ def exchange_for_permanent_page_tokens(
     # 2. Fetch managed Pages with long-lived user token -> Meta returns NEVER-EXPIRING Page tokens
     r_pages = requests.get(
         f"{GRAPH_API_BASE}/me/accounts",
-        params={"access_token": long_user_token, "fields": "id,name,access_token", "limit": 100},
+        params={
+            "access_token": long_user_token,
+            "fields": "id,name,access_token,instagram_business_account{id,username}",
+            "limit": 100,
+        },
         timeout=timeout,
     )
     pages_data = _raise_for_meta_error(r_pages, "fetching managed pages (/me/accounts)")
@@ -155,6 +159,13 @@ def exchange_for_permanent_page_tokens(
     by_name = {str(p.get("name", "")).strip().lower(): p for p in accounts if p.get("id") and p.get("access_token")}
 
     app_token = f"{app_id}|{app_secret}"
+    r_user_dbg = requests.get(
+        f"{GRAPH_API_BASE}/debug_token",
+        params={"input_token": long_user_token, "access_token": app_token},
+        timeout=timeout,
+    )
+    user_dbg = _raise_for_meta_error(r_user_dbg, "verifying long-lived user token").get("data", {})
+
     resolved: dict[str, dict[str, Any]] = {}
     for page_key, profile in PAGE_PROFILES.items():
         expected_id = profile["expected_page_id"]
@@ -163,7 +174,10 @@ def exchange_for_permanent_page_tokens(
             # Fallback: Business-owned Pages sometimes require direct /{page_id}?fields=access_token lookup
             r_direct = requests.get(
                 f"{GRAPH_API_BASE}/{expected_id}",
-                params={"fields": "id,name,access_token", "access_token": long_user_token},
+                params={
+                    "fields": "id,name,access_token,instagram_business_account{id,username}",
+                    "access_token": long_user_token,
+                },
                 timeout=timeout,
             )
             if r_direct.ok:
@@ -185,6 +199,7 @@ def exchange_for_permanent_page_tokens(
             continue
         actual_id = str(matched["id"])
         page_token = matched["access_token"]
+        ig_info = matched.get("instagram_business_account") or {}
         # 3. Verify token validity & expiration via /debug_token
         r_dbg = requests.get(
             f"{GRAPH_API_BASE}/debug_token",
@@ -199,6 +214,8 @@ def exchange_for_permanent_page_tokens(
             "is_valid": bool(dbg.get("is_valid", False)),
             "expires_at": int(dbg.get("expires_at", -1)),
             "scopes": list(dbg.get("scopes") or []),
+            "instagram_user_id": str(ig_info.get("id") or ""),
+            "instagram_username": str(ig_info.get("username") or ""),
             "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         }
 
@@ -207,6 +224,13 @@ def exchange_for_permanent_page_tokens(
             "Neither Hessen Aktuell (1411568702049237) nor Bitcoin Live Signals (949608845119263) "
             f"was returned by /me/accounts. Authorized pages: {available_summary}"
         )
+    resolved["_meta_user"] = {
+        "access_token": long_user_token,
+        "is_valid": bool(user_dbg.get("is_valid", False)),
+        "expires_at": int(user_dbg.get("expires_at", -1)),
+        "scopes": list(user_dbg.get("scopes") or []),
+        "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
     return resolved
 
 
@@ -222,7 +246,9 @@ def setup_facebook_tokens_interactive(
     if not app_secret or not short_token:
         raise ValueError("Both App Secret and Short-Lived User Token are required.")
 
-    pages = exchange_for_permanent_page_tokens(app_id=app_id, app_secret=app_secret, short_user_token=short_token)
+    raw_pages = exchange_for_permanent_page_tokens(app_id=app_id, app_secret=app_secret, short_user_token=short_token)
+    meta_user = raw_pages.pop("_meta_user", None)
+    pages = raw_pages
 
     existing_pages: dict[str, Any] = {}
     if tokens_path.exists():
@@ -232,12 +258,14 @@ def setup_facebook_tokens_interactive(
             existing_pages = {}
     merged_pages = {**existing_pages, **pages}
 
-    payload = {
+    payload: dict[str, Any] = {
         "app_id": app_id,
         "graph_api_version": GRAPH_API_VERSION,
         "saved_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "pages": merged_pages,
     }
+    if meta_user:
+        payload["meta_user"] = meta_user
     tokens_path.parent.mkdir(parents=True, exist_ok=True)
     tokens_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     try:
@@ -247,9 +275,10 @@ def setup_facebook_tokens_interactive(
 
     for key, info in pages.items():
         exp = "NEVER EXPIRES" if info["expires_at"] == 0 else str(info["expires_at"])
+        ig_note = f" | IG=@{info['instagram_username']} ({info['instagram_user_id']})" if info.get("instagram_user_id") else ""
         print(
             f"[facebook] Saved {key} -> {info['name']} ({info['page_id']}) | "
-            f"valid={info['is_valid']} | expires={exp} | scopes={','.join(info['scopes'])}",
+            f"valid={info['is_valid']} | expires={exp}{ig_note} | scopes={','.join(info['scopes'])}",
             flush=True,
         )
     return tokens_path
