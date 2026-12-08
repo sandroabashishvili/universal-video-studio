@@ -204,6 +204,22 @@ class VideoStudioUnitTests(unittest.TestCase):
         self.assertTrue(bool(resolve_ollama_binary()))
         self.assertEqual(_transliterate_umlauts("Wilhelmshöher Allee, Gießen"), "Wilhelmshoeher Allee, Giessen")
 
+    def test_generic_news_never_repeats_seen_and_dynamic_story_count(self) -> None:
+        from engine.remotion_pipeline import _select_generic_news
+        from engine.scriptwriter import _story_count_phrase
+
+        old_items = [
+            {"link": "https://cryptonews.com/news/a/", "title": "CFTC finalizes sports contracts rule", "summary": "S" * 80},
+            {"link": "https://cryptonews.com/news/b/", "title": "Bitcoin devs pledge post-quantum security", "summary": "S" * 80},
+        ]
+        seen = item_dedup_keys(old_items[0]) | item_dedup_keys(old_items[1])
+        self.assertEqual(_select_generic_news(old_items, count=3, exclude_keys=seen), [])
+        fresh = {"link": "https://www.newsbtc.com/crypto-news/c/", "title": "USDC backs ICE crypto futures", "summary": "S" * 80}
+        picked = _select_generic_news([*old_items, fresh], count=3, exclude_keys=seen)
+        self.assertEqual([x["link"] for x in picked], [fresh["link"]])
+        self.assertEqual(_story_count_phrase(2, "en"), "two stories")
+        self.assertEqual(_story_count_phrase(3, "de"), "drei Meldungen")
+
 
 if __name__ == "__main__":
     unittest.main()

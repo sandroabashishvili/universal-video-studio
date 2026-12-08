@@ -301,6 +301,14 @@ ITEMS:
             pass
 
 
+def _story_count_phrase(count: int, lang: str) -> str:
+    if lang == "en":
+        words = {1: "one story", 2: "two stories", 3: "three stories", 4: "four stories", 5: "five stories"}
+        return words.get(count, f"{count} stories")
+    words_de = {1: "eine Meldung", 2: "zwei Meldungen", 3: "drei Meldungen", 4: "vier Meldungen", 5: "fünf Meldungen"}
+    return words_de.get(count, f"{count} Meldungen")
+
+
 def rewrite_news_to_script(
     items: list[dict[str, Any]],
     date_spoken: str,
@@ -344,6 +352,7 @@ def rewrite_news_to_script(
             else "Realistic cinematic editorial scenes matching each story. NO text, NO letters, NO displays, NO close-up faces or hands."
         )
 
+        en_count_phrase = _story_count_phrase(len(compact_items), "en")
         prompt = f"""You are a senior TV and social-media news editor for "{brand_name}".
 Date: {date_spoken}.
 
@@ -358,7 +367,7 @@ STRICT RULES:
 
 Respond ONLY with valid JSON in this exact structure:
 {{
-  "intro_voiceover": "{brand_name} for {date_spoken} — three stories moving the market today.",
+  "intro_voiceover": "{brand_name} for {date_spoken} — {en_count_phrase} moving the market today.",
   "stories": [
 {example_stories}
   ],
@@ -382,6 +391,7 @@ NEWS ITEMS:
             for i in range(len(compact_items))
         )
 
+        de_count_phrase = _story_count_phrase(len(compact_items), "de")
         prompt = f"""Du bist ein erfahrener deutscher TV-Nachrichtenredakteur für "{brand_name}".
 Datum heute: {date_spoken}.
 
@@ -405,7 +415,7 @@ SEHR WICHTIG — EINZIGARTIGE BILD-PROMPTS ("image_prompt", auf ENGLISCH):
 
 Antworte AUSSCHLIESSLICH mit gültigem JSON exakt in dieser Struktur:
 {{
-  "intro_voiceover": "{brand_name} am {date_spoken} — drei Meldungen aus der Region.",
+  "intro_voiceover": "{brand_name} am {date_spoken} — {de_count_phrase} aus der Region.",
   "stories": [
 {example_stories}
   ],

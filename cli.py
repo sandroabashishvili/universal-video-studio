@@ -123,22 +123,26 @@ def main() -> int:
         return 0
 
     if args.command == "from-json":
-        from engine.remotion_pipeline import run_animated_from_json
+        from engine.remotion_pipeline import NoFreshNewsError, run_animated_from_json
 
-        out_mp4 = run_animated_from_json(
-            json_path=args.json_path,
-            preset_name=args.preset,
-            lang=args.lang,
-            count=args.count,
-            fmt=args.format,
-            voice_id=args.voice,
-            music=args.music,
-            ollama_model=args.model,
-            image_steps=args.steps,
-            show_subtitles=not args.no_subtitles,
-            ignore_history=args.ignore_history,
-            keep_stage_files=args.keep_stage,
-        )
+        try:
+            out_mp4 = run_animated_from_json(
+                json_path=args.json_path,
+                preset_name=args.preset,
+                lang=args.lang,
+                count=args.count,
+                fmt=args.format,
+                voice_id=args.voice,
+                music=args.music,
+                ollama_model=args.model,
+                image_steps=args.steps,
+                show_subtitles=not args.no_subtitles,
+                ignore_history=args.ignore_history,
+                keep_stage_files=args.keep_stage,
+            )
+        except NoFreshNewsError as exc:
+            print(f"SKIPPED_NO_FRESH_NEWS: {exc}", flush=True)
+            return 0
         print(f"ANIMATED_VIDEO_OK: {out_mp4}")
         return 0
 

@@ -37,6 +37,10 @@ _PROMO_KEYWORDS = (
 )
 
 
+class NoFreshNewsError(RuntimeError):
+    """Raised when every candidate story was already posted in history."""
+
+
 def _is_promo_pr(item: dict[str, Any]) -> bool:
     blob = f"{item.get('title', '')} {item.get('summary', '')}".lower()
     return any(k in blob for k in _PROMO_KEYWORDS)
@@ -46,13 +50,14 @@ def _select_generic_news(
     items: list[dict[str, Any]],
     count: int = 3,
     exclude_keys: set[str] | None = None,
+    allow_seen_fallback: bool = False,
 ) -> list[dict[str, Any]]:
     non_promo = [it for it in items if not _is_promo_pr(it)]
     pool = non_promo if len(non_promo) >= count else items
 
     if exclude_keys:
         unseen = [it for it in pool if not is_item_seen(it, exclude_keys)]
-        if len(unseen) >= count:
+        if unseen or not allow_seen_fallback:
             pool = unseen
 
     def score(it: dict[str, Any]) -> tuple[int, int, int, str]:
@@ -319,7 +324,32 @@ def run_animated_from_json(
         if domain_style == "hessen"
         else _select_generic_news(items_all, count=count, exclude_keys=seen_keys)
     )
+    if domain_style != "hessen" and len(selected) < count and not ignore_history:
+        # Top up from unseen stories in the previous 3 daily JSON files in the same folder
+        chosen_keys = set(seen_keys)
+        for it in selected:
+            chosen_keys.update(item_dedup_keys(it))
+        prev_files = sorted(
+            (p for p in src_path.parent.glob("news_items_*.json") if p.name < src_path.name),
+            reverse=True,
+        )[:3]
+        for prev_path in prev_files:
+            if len(selected) >= count:
+                break
+            try:
+                prev_raw = json.loads(prev_path.read_text(encoding="utf-8"))
+                prev_items = prev_raw.get("items", []) if isinstance(prev_raw, dict) else prev_raw
+                extra = _select_generic_news(prev_items, count=count - len(selected), exclude_keys=chosen_keys)
+                for it in extra:
+                    selected.append(it)
+                    chosen_keys.update(item_dedup_keys(it))
+            except Exception:
+                continue
     if not selected:
+        if not ignore_history:
+            raise NoFreshNewsError(
+                f"No fresh unseen items in {src_path.name} (or last 3 days) — skipping duplicate video."
+            )
         raise ValueError(f"No eligible items available in {src_path}")
 
     detected_lang = detect_language_from_items(selected) if lang == "auto" else lang.lower().split("-")[0]
