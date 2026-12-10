@@ -17,7 +17,7 @@ DEFAULT_GUIDANCE_SCALE = 6.0
 DEFAULT_NEGATIVE_PROMPT = (
     "(person, people, human, humans, man, woman, crowd, face, faces, portrait, hands, fingers, silhouette), "
     "(deformed iris, deformed pupils, semi-realistic, cgi, 3d, render, sketch, cartoon, drawing, anime), "
-    "text, letters, numbers, words, chart, graph, spreadsheet, table, ticker, newspaper, watermark, logo, "
+    "text, letters, numbers, words, destination sign, route board, display text, chart, graph, spreadsheet, table, ticker, newspaper, watermark, logo, "
     "blurry, low quality, deformed, distorted, extra limbs, ugly, signature, border, frame, futuristic sci-fi, nsfw"
 )
 

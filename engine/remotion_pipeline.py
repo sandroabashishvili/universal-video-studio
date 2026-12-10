@@ -180,13 +180,17 @@ def _build_remotion_scenes(
     scenes: list[dict[str, Any]] = []
     intro_vo = (script.get("intro_voiceover") or f"Welcome to {preset.get('name')} for {locale['date_spoken']}.").strip()
     intro_wav = synthesize_local_piper(intro_vo, stage_dir / "audio_00.wav", voice_id=resolved_voice)
-    intro_dur = max(intro_wav.duration_sec + 0.45, 3.0)
+    intro_dur = max(intro_wav.duration_sec + 0.35, 2.2)
+    first_story_headline = (
+        (stories_by_idx.get(1, {}).get("headline") or (selected[0].get("title") if selected else "") or "").strip()
+    )
+    intro_body = first_story_headline if (domain_style == "crypto" and first_story_headline) else locale["intro_sub"]
     scenes.append(
         {
             "kind": "intro",
             "badge": locale["intro_badge"],
             "title": preset.get("name") or preset.get("brand_name") or resolved_preset,
-            "body": locale["intro_sub"],
+            "body": intro_body,
             "source": "",
             "mediaFile": f"{run_id}/scene_00_intro.png",
             "audioFile": f"{run_id}/audio_00.wav",

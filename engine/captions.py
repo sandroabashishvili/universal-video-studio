@@ -29,8 +29,9 @@ def write_srt_file(cues: Iterable[SubtitleCue], out_path: Path) -> Path:
     return out_path
 
 
-def _build_word_karaoke_chunks(text: str, duration_sec: float, max_words: int = 5, max_chars: int = 32) -> list[dict]:
-    words = (text or "").split()
+def _build_word_karaoke_chunks(text: str, duration_sec: float, max_words: int = 5, max_chars: int = 28) -> list[dict]:
+    normalized = re.sub(r"\s+", " ", (text or "")).strip()
+    words = [w for w in normalized.split(" ") if w and w not in {"—", "–", "-"}]
     if not words or duration_sec <= 0.1:
         return []
 
@@ -59,7 +60,7 @@ def _build_word_karaoke_chunks(text: str, duration_sec: float, max_words: int = 
         prev_w = buf[-1]["word"] if buf else ""
         is_ordinal_num = bool(re.fullmatch(r"\d+\.", prev_w))
         flush_punct = bool(buf) and (not is_ordinal_num) and prev_w.endswith((".", "!", "?", ";", ":"))
-        if buf and (len(buf) >= max_words or len(cand) > max_chars or flush_punct):
+        if buf and (not is_ordinal_num) and (len(buf) >= max_words or len(cand) > max_chars or flush_punct):
             chunks.append(
                 {
                     "startSec": buf[0]["startSec"],
@@ -107,7 +108,11 @@ def _write_upload_caption(
 ) -> Path:
     cards = [s for s in remotion_scenes if s.get("kind") == "card"]
     hook = cards[0]["title"] if cards else brand_name
-    title_line = f"{hook} | {brand_name} ({date_badge})"
+    title_line = (
+        f"{hook} — What Traders Are Watching"
+        if domain_style == "crypto"
+        else f"{hook} | {brand_name} ({date_badge})"
+    )
     bullets = "\n".join(f"• {c['title']} ({c['source']})" for c in cards)
 
     if lang == "de" and domain_style == "hessen_jobs":

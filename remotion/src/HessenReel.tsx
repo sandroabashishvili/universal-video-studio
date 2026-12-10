@@ -57,7 +57,7 @@ const KaraokeSubtitles: React.FC<{
           display: "flex",
           flexWrap: "wrap",
           justifyContent: "center",
-          gap: "10px 18px",
+          gap: "12px 26px",
           transform: `translateY(${interpolate(pop, [0, 1], [14, 0])}px) scale(${interpolate(pop, [0, 1], [0.95, 1])})`,
           opacity: interpolate(pop, [0, 1], [0, 1]),
         }}
@@ -73,11 +73,12 @@ const KaraokeSubtitles: React.FC<{
                 fontSize: isVertical ? 42 : 36,
                 fontWeight: 800,
                 lineHeight: 1.2,
+                padding: "0 2px",
                 color: isCurrent ? "#FBBF24" : isPast ? "#F8FAFC" : "#CBD5E1",
                 textShadow: isCurrent
                   ? `0 0 22px ${accentColor}88, 0 2px 6px rgba(0,0,0,0.8)`
                   : "0 2px 6px rgba(0,0,0,0.7)",
-                transform: isCurrent ? "scale(1.06)" : "scale(1.0)",
+                transform: isCurrent ? "scale(1.03)" : "scale(1.0)",
                 display: "inline-block",
               }}
             >
@@ -827,18 +828,6 @@ export const ReelCover: React.FC<ReelProps> = (props) => {
             background: accentGrad,
           }}
         />
-
-        <div
-          style={{
-            fontFamily: FONT_STACK,
-            fontSize: isVertical ? 38 : 30,
-            fontWeight: 700,
-            color: "#FBBF24",
-            textShadow: "0 4px 14px rgba(0,0,0,0.75)",
-          }}
-        >
-          {introScene?.body || props.website}
-        </div>
       </div>
     </AbsoluteFill>
   );

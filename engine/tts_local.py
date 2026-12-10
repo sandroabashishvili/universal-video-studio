@@ -47,7 +47,7 @@ def _fallback_cues_from_text(
     max_words: int = 5,
     max_chars: int = 34,
 ) -> list[SubtitleCue]:
-    words = text.split()
+    words = [w for w in (text or "").split() if w not in {"—", "–", "-"}]
     if not words or duration_sec <= 0:
         return []
     chunks: list[str] = []
@@ -233,7 +233,52 @@ def _master_voice_wav(wav_path: Path) -> None:
         tmp_path.unlink(missing_ok=True)
 
 
+_DE_ONES = {
+    0: "", 1: "eins", 2: "zwei", 3: "drei", 4: "vier", 5: "fünf",
+    6: "sechs", 7: "sieben", 8: "acht", 9: "neun", 10: "zehn",
+    11: "elf", 12: "zwölf", 13: "dreizehn", 14: "vierzehn", 15: "fünfzehn",
+    16: "sechzehn", 17: "siebzehn", 18: "achtzehn", 19: "neunzehn",
+}
+_DE_TENS = {
+    20: "zwanzig", 30: "dreißig", 40: "vierzig", 50: "fünfzig",
+    60: "sechzig", 70: "siebzig", 80: "achtzig", 90: "neunzig",
+}
+
+
+def _german_year_to_words(year: int) -> str:
+    """Convert 2000..2099 into spoken German cardinal words so dates never become ordinals."""
+    rest = year - 2000
+    if rest == 0:
+        return "zweitausend"
+    if rest < 20:
+        return f"zweitausend{_DE_ONES[rest]}"
+    ones = rest % 10
+    tens = rest - ones
+    if ones == 0:
+        return f"zweitausend{_DE_TENS[tens]}"
+    one_word = "ein" if ones == 1 else _DE_ONES[ones]
+    return f"zweitausend{one_word}und{_DE_TENS[tens]}"
+
+
+def _strip_espeak_lang_tags(phonemes: str) -> str:
+    """Remove espeak-ng inline language markers like (en)/(de) that Kokoro would pronounce aloud."""
+    return re.sub(r"\([a-z]{2,3}(?:-[a-z]{2,3})?\)", "", phonemes)
+
+
 def _normalize_german_for_kokoro(text: str, models_dir: Path = DEFAULT_TTS_MODELS_DIR) -> str:
+    # 1. Convert 4-digit years (2000-2099) to cardinal words BEFORE German normalizer turns "2025." into an ordinal
+    pre = re.sub(r"\b(20\d{2})\b", lambda m: _german_year_to_words(int(m.group(1))), text)
+    # 2. Phonetic fixes strictly for German TTS (never alters screen cards or SRT text)
+    de_replacements = (
+        (r"\bT-Wagen\b", "Tee-Wagen"),
+        (r"\bAlstom\b", "Alstomm"),
+        (r"\bTVöD\b", "TV-ÖD"),
+        (r"\bAmtfluencer\b", "Amt-Fluenser"),
+        (r"\bUpdate\b", "Apdejt"),
+    )
+    for pattern, repl in de_replacements:
+        pre = re.sub(pattern, repl, pre)
+
     kdir = models_dir / "kokoro_martin"
     norm_dir = kdir / "onnx-docker"
     if (norm_dir / "tts_normalizer.py").exists():
@@ -243,10 +288,42 @@ def _normalize_german_for_kokoro(text: str, models_dir: Path = DEFAULT_TTS_MODEL
         try:
             from tts_normalizer import normalize_tts_text  # type: ignore
 
-            return normalize_tts_text(text)
+            return normalize_tts_text(pre)
         except Exception:
             pass
-    return text
+    return pre
+
+
+def _normalize_english_for_kokoro(text: str) -> str:
+    """Normalize currencies, compact suffixes, and percentages strictly for English TTS speech."""
+    out = text
+    scale_map = {"k": "thousand", "m": "million", "b": "billion", "t": "trillion"}
+
+    # $1.5M / $52K / $1T / $87B -> "1.5 million dollars"
+    out = re.sub(
+        r"\$(\d+(?:[.,]\d+)?)\s*([kKmMbBtT])\b",
+        lambda m: f"{m.group(1)} {scale_map[m.group(2).lower()]} dollars",
+        out,
+    )
+    # $1 trillion / $87 billion / $20.5 million / $500 thousand -> "1 trillion dollars"
+    out = re.sub(
+        r"\$(\d+(?:[.,]\d+)?)\s+(thousand|million|billion|trillion)\b",
+        r"\1 \2 dollars",
+        out,
+        flags=re.IGNORECASE,
+    )
+    # $52,000 / $40,833.50 -> "52,000 dollars"
+    out = re.sub(r"\$(\d[\d,]*(?:\.\d+)?)\b", r"\1 dollars", out)
+    # €2.8M / €150 -> "2.8 million euros" / "150 euros"
+    out = re.sub(
+        r"€(\d+(?:[.,]\d+)?)\s*([kKmMbBtT])\b",
+        lambda m: f"{m.group(1)} {scale_map[m.group(2).lower()]} euros",
+        out,
+    )
+    out = re.sub(r"€(\d[\d,]*(?:\.\d+)?)\b", r"\1 euros", out)
+    # 87% -> "87 percent"
+    out = re.sub(r"(\d+(?:\.\d+)?)%", r"\1 percent", out)
+    return out
 
 
 def _split_sentences_clean(text: str) -> list[str]:
@@ -271,7 +348,11 @@ def synthesize_local_kokoro(
     kokoro = _ensure_kokoro(pack=pack, models_dir=models_dir)
     use_speed = speed if speed is not None else (1.10 if pack == "de_martin" else 1.02)
 
-    spoken_text = _normalize_german_for_kokoro(cleaned, models_dir=models_dir) if pack == "de_martin" else cleaned
+    spoken_text = (
+        _normalize_german_for_kokoro(cleaned, models_dir=models_dir)
+        if pack == "de_martin"
+        else _normalize_english_for_kokoro(cleaned)
+    )
     sentences = _split_sentences_clean(spoken_text) or [spoken_text]
 
     # Synthesize sentence-by-sentence with natural 0.28s pause between sentences (critical for German Kokoro!)
@@ -282,7 +363,14 @@ def synthesize_local_kokoro(
         safe = re.sub(r'[«‹–""„“]', ",", sent).strip()
         if not safe:
             continue
-        seg, sr = kokoro.create(safe, voice=meta["voice"], speed=use_speed, lang=meta["lang"])
+        if pack == "de_martin":
+            raw_ph = kokoro.tokenizer.phonemize(safe, lang=meta["lang"])
+            clean_ph = _strip_espeak_lang_tags(raw_ph).strip()
+            if not clean_ph:
+                continue
+            seg, sr = kokoro.create(clean_ph, voice=meta["voice"], speed=use_speed, is_phonemes=True)
+        else:
+            seg, sr = kokoro.create(safe, voice=meta["voice"], speed=use_speed, lang=meta["lang"])
         chunks_audio.append(np.asarray(seg, dtype=np.float32))
         if idx < len(sentences) - 1:
             chunks_audio.append(np.zeros(int(sr * pause_sec), dtype=np.float32))

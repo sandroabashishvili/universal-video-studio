@@ -69,6 +69,9 @@ class VideoStudioUnitTests(unittest.TestCase):
         chunks = _build_word_karaoke_chunks("Willkommen bei Hessen Aktuell am 1. Dezember.", duration_sec=4.0)
         joined_chunks = [" ".join(w["word"] for w in c["words"]) for c in chunks]
         self.assertFalse(any(line.strip() == "1." for line in joined_chunks), f"Ordinal date split alone: {joined_chunks}")
+        en_chunks = _build_word_karaoke_chunks("SmartSignalHub for December 9 — three stories today.", duration_sec=3.5)
+        all_words = [w["word"] for c in en_chunks for w in c["words"]]
+        self.assertNotIn("—", all_words)
 
     def test_promo_and_stub_filters(self) -> None:
         self.assertTrue(_is_promo_pr({"title": "Exchange Celebrates 7th Anniversary Lucky Draw", "summary": "Prize pool"}))
@@ -108,6 +111,9 @@ class VideoStudioUnitTests(unittest.TestCase):
         self.assertTrue(_looks_german_prompt("Grüne Parkanlage in Kelsterbach, keine Texte"))
         self.assertTrue(_looks_german_prompt("Glasfaserkabel in einem Stadtteil von Wiesbaden"))
         self.assertFalse(_looks_german_prompt("Construction crew laying orange fiber optic cables along a quiet residential street in Wiesbaden, daylight"))
+        self.assertFalse(_looks_german_prompt("The extension to the Bertha-von-Suttner-School in Wiesbaden, Hesse, Germany, modern brick facade"))
+        ssh_preset = load_preset("smartsignalhub")
+        self.assertTrue(Path(ssh_preset["logo_path"]).is_file())
 
     def test_ungrounded_number_fact_guard(self) -> None:
         src = {"title": "OCC cuts bank fees 25% for 2027", "summary": "35% discount on stablecoin reserve assets."}
@@ -219,6 +225,49 @@ class VideoStudioUnitTests(unittest.TestCase):
         self.assertEqual([x["link"] for x in picked], [fresh["link"]])
         self.assertEqual(_story_count_phrase(2, "en"), "two stories")
         self.assertEqual(_story_count_phrase(3, "de"), "drei Meldungen")
+
+    def test_tts_normalization_de_and_en_and_crypto_title(self) -> None:
+        from engine.captions import _write_upload_caption
+        from engine.tts_local import (
+            _normalize_english_for_kokoro,
+            _normalize_german_for_kokoro,
+            _strip_espeak_lang_tags,
+        )
+
+        self.assertEqual(
+            _strip_espeak_lang_tags("bɪs tsʊm nˈɛçstən (en)ˈʌpdeɪt(de)!"),
+            "bɪs tsʊm nˈɛçstən ˈʌpdeɪt!",
+        )
+        de_norm = _normalize_german_for_kokoro(
+            "Neue T-Wagen von Alstom ab September 2025. TVöD 11 für Amtfluencer. Bis zum nächsten Update!"
+        )
+        self.assertIn("zweitausendfünfundzwanzig", de_norm)
+        self.assertNotIn("zweitausendfünfundzwanzigster", de_norm)
+        self.assertIn("Tee-Wagen", de_norm)
+        self.assertIn("Alstomm", de_norm)
+        self.assertIn("TV-ÖD", de_norm)
+        self.assertIn("Amt-Fluenser", de_norm)
+        self.assertIn("Apdejt", de_norm)
+
+        en_norm = _normalize_english_for_kokoro("Resistance at $52,000, cap past $1T, raised $1.5M, up 87%.")
+        self.assertIn("52,000 dollars", en_norm)
+        self.assertIn("1 trillion dollars", en_norm)
+        self.assertIn("1.5 million dollars", en_norm)
+        self.assertIn("87 percent", en_norm)
+
+        with tempfile.TemporaryDirectory() as td:
+            cap = Path(td) / "crypto_caption.txt"
+            _write_upload_caption(
+                cap,
+                brand_name="SmartSignalHub",
+                date_badge="DEC 09, 2026",
+                website="sandro-abashishvili.de/Bitcoin-Live-Signals",
+                lang="en",
+                domain_style="crypto",
+                remotion_scenes=[{"kind": "card", "title": "Bitcoin Regains $1 Trillion", "source": "Source: NewsBTC"}],
+            )
+            txt = cap.read_text(encoding="utf-8")
+            self.assertIn("Bitcoin Regains $1 Trillion — What Traders Are Watching", txt)
 
 
 if __name__ == "__main__":

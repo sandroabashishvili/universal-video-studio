@@ -143,8 +143,9 @@ def _looks_german_prompt(text: str) -> bool:
     low = (text or "").lower()
     if any(ch in low for ch in "äöüß"):
         return True
-    tokens = set(re.findall(r"[a-zäöüß]+", low))
-    return len(tokens & _DE_PROMPT_STOPWORDS) >= 1
+    cleaned = re.sub(r"\b\w+(?:-\w+)+\b", " ", low)
+    tokens = set(re.findall(r"[a-zäöüß]+", cleaned))
+    return len(tokens & _DE_PROMPT_STOPWORDS) >= 2
 
 
 def _extract_meaningful_numbers(text: str) -> set[str]:
@@ -211,7 +212,7 @@ def _direct_visual_scenes(
             "real-world location, landmark, or civic subject of each individual news story — completely empty of people."
         )
     example_visuals = ",\n".join(
-        f'    {{"index": {i + 1}, "image_prompt": "Detailed 18-28 word ENGLISH architectural or object photograph description for story {i + 1} (no people, no text, no German)"}}'
+        f'    {{"index": {i + 1}, "image_prompt": "Detailed 16-24 word ENGLISH architectural or object photograph description for story {i + 1} (no people, no text, no German)"}}'
         for i in range(len(compact_items))
     )
     director_prompt = f"""You are a senior architectural and documentary Art Director preparing image generation prompts for Stable Diffusion (which ONLY understands English).
@@ -221,7 +222,7 @@ Read ALL {len(compact_items)} items below (which may be in German or English) an
 STRICT RULES:
 1. EXACT COUNT: Return EXACTLY {len(compact_items)} items in "visuals" (index 1 through {len(compact_items)}).
 2. ENGLISH ONLY: Translate EVERY German term into plain English. NEVER copy raw German words, gender asterisks (*in), or umlauts (ä/ö/ü/ß) into "image_prompt".
-3. STRICT SUBJECT MATCH: Base every prompt strictly on THAT specific item's own title, department, and summary (concrete foreground subject, authentic architecture or physical object, natural daylight or dusk lighting, 35mm lens — 18 to 28 English words).
+3. STRICT SUBJECT MATCH: Base every prompt strictly on THAT specific item's own title, department, and summary (concrete foreground subject, authentic architecture or physical object, natural daylight or dusk lighting, 35mm lens — 16 to 24 English words).
 4. STRICTLY ZERO PEOPLE & ZERO FACES: NEVER depict people, workers, employees, traders, officials, politicians, crowds, silhouettes, faces, or hands. Always photograph empty architecture, landmarks, streets, interiors, vehicles, infrastructure, nature, or close-up physical objects.
 5. STRICTLY ZERO TEXT WALLS OR CHARTS: NEVER describe spreadsheets, stock tickers, data tables, graphs, newspapers, documents, or computer screens displaying numbers or text. Use real-world architectural landmarks, glass facades, vaults, bridges, skylines, or clean physical objects instead.
 6. COMPLETELY DISTINCT: Every item must depict a totally different visual subject and setting.
@@ -267,7 +268,7 @@ ITEMS:
             for i, entry in enumerate(visuals[: len(compact_items)]):
                 idx = int(entry.get("index", i + 1))
                 p = re.sub(r"\s+", " ", str(entry.get("image_prompt") or "")).strip()
-                p = re.sub(r",?\s*[^,]*(?:\blogo\b|\bwatermark\b|\bwarning sticker\b|\bsignage\b)[^,]*", "", p, flags=re.IGNORECASE).strip(" ,")
+                p = re.sub(r",?\s*[^,]*(?:\blogos?\b|\btrademarks?\b|\bwatermark\b|\bwarning sticker\b|\bsignage\b)[^,]*", "", p, flags=re.IGNORECASE).strip(" ,")
                 p = re.sub(r",?\s*\b(?:without|no)\s+(?:any\s+)?(?:people|humans?|persons?|crowds?|text|screens?)\b", "", p, flags=re.IGNORECASE)
                 p = re.sub(r"\b\w*[*:]innen\b|\b\w*[*:]in\b", "", p, flags=re.IGNORECASE)
                 p = _transliterate_umlauts(p)
@@ -353,6 +354,11 @@ def rewrite_news_to_script(
         )
 
         en_count_phrase = _story_count_phrase(len(compact_items), "en")
+        en_intro_example = (
+            f"Bitcoin Daily, {date_spoken}: {en_count_phrase} moving the market."
+            if domain_style == "crypto"
+            else f"{brand_name}, {date_spoken}: {en_count_phrase} today."
+        )
         prompt = f"""You are a senior TV and social-media news editor for "{brand_name}".
 Date: {date_spoken}.
 
@@ -367,7 +373,7 @@ STRICT RULES:
 
 Respond ONLY with valid JSON in this exact structure:
 {{
-  "intro_voiceover": "{brand_name} for {date_spoken} — {en_count_phrase} moving the market today.",
+  "intro_voiceover": "{en_intro_example}",
   "stories": [
 {example_stories}
   ],
@@ -415,7 +421,7 @@ SEHR WICHTIG — EINZIGARTIGE BILD-PROMPTS ("image_prompt", auf ENGLISCH):
 
 Antworte AUSSCHLIESSLICH mit gültigem JSON exakt in dieser Struktur:
 {{
-  "intro_voiceover": "{brand_name} am {date_spoken} — {de_count_phrase} aus der Region.",
+  "intro_voiceover": "{brand_name} am {date_spoken}: {de_count_phrase} aus der Region.",
   "stories": [
 {example_stories}
   ],
