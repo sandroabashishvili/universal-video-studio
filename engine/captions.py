@@ -108,11 +108,27 @@ def _write_upload_caption(
 ) -> Path:
     cards = [s for s in remotion_scenes if s.get("kind") == "card"]
     hook = cards[0]["title"] if cards else brand_name
-    title_line = (
-        f"{hook} — What Traders Are Watching"
-        if domain_style == "crypto"
-        else f"{hook} | {brand_name} ({date_badge})"
-    )
+    if domain_style == "crypto":
+        title_line = f"{hook} — What Traders Are Watching"
+    elif domain_style == "hessen_jobs":
+        cities: list[str] = []
+        for c in cards:
+            raw_city = str(c.get("badge") or "").split("·")[0].strip()
+            if not raw_city:
+                continue
+            pretty = "Gießen" if raw_city.upper() == "GIESSEN" else raw_city.title()
+            if pretty not in cities:
+                cities.append(pretty)
+        if len(cities) >= 3:
+            title_line = f"Neue Jobs in {cities[0]}, {cities[1]} & {cities[2]} — Öffentlicher Dienst"
+        elif cities:
+            title_line = f"Neue Jobs in {' & '.join(cities)} — Öffentlicher Dienst"
+        else:
+            title_line = f"{hook} — Jobs in Hessen"
+    elif domain_style == "hessen":
+        title_line = f"{hook} — Hessen Aktuell"
+    else:
+        title_line = f"{hook} | {brand_name} ({date_badge})"
     bullets = "\n".join(f"• {c['title']} ({c['source']})" for c in cards)
 
     if lang == "de" and domain_style == "hessen_jobs":

@@ -269,6 +269,34 @@ class VideoStudioUnitTests(unittest.TestCase):
             txt = cap.read_text(encoding="utf-8")
             self.assertIn("Bitcoin Regains $1 Trillion — What Traders Are Watching", txt)
 
+            cap_jobs = Path(td) / "jobs_caption.txt"
+            _write_upload_caption(
+                cap_jobs,
+                brand_name="Hessen Aktuell · Jobs",
+                date_badge="10.12.2026",
+                website="sandro-abashishvili.de/hessen-aktuell/jobs",
+                lang="de",
+                domain_style="hessen_jobs",
+                remotion_scenes=[
+                    {"kind": "card", "badge": "OFFENBACH · STELLENANGEBOT", "title": "Spezialist*in", "source": "Quelle: Stadt Offenbach"},
+                    {"kind": "card", "badge": "FRANKFURT · STELLENANGEBOT", "title": "Buchhaltung", "source": "Quelle: Stadt Frankfurt"},
+                    {"kind": "card", "badge": "GIESSEN · STELLENANGEBOT", "title": "Leitung", "source": "Quelle: Stadt Gießen"},
+                ],
+            )
+            self.assertIn("Neue Jobs in Offenbach, Frankfurt & Gießen — Öffentlicher Dienst", cap_jobs.read_text(encoding="utf-8"))
+
+            cap_news = Path(td) / "news_caption.txt"
+            _write_upload_caption(
+                cap_news,
+                brand_name="Hessen Aktuell",
+                date_badge="10.12.2026",
+                website="sandro-abashishvili.de/hessen-aktuell",
+                lang="de",
+                domain_style="hessen",
+                remotion_scenes=[{"kind": "card", "badge": "KASSEL · KULTUR", "title": "Kassel vergibt Tanzfördermittel", "source": "Quelle: Stadt Kassel"}],
+            )
+            self.assertIn("Kassel vergibt Tanzfördermittel — Hessen Aktuell", cap_news.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -276,7 +276,7 @@ def _render_remotion_artifacts(
         cmd = [
             "npx", "remotion", "render", "src/index.ts", "HessenReel",
             str(out_mp4), f"--props={props_json}",
-            "--concurrency=6", "--jpeg-quality=85", "--gl=egl",
+            "--concurrency=10", "--jpeg-quality=85", "--gl=egl",
         ]
         proc = subprocess.run(cmd, cwd=str(REMOTION_DIR))
         if proc.returncode != 0:
