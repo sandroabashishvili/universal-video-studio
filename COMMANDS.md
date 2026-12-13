@@ -1,6 +1,6 @@
 # Video Studio — ყოველდღიური ბრძანებების ცნობარი
 
-განახლებულია: 2026-12-05. ყველა `bash` ბრძანება Ubuntu/WSL ტერმინალისთვისაა.
+განახლებულია: 2026-12-13. ყველა `bash` ბრძანება Ubuntu/WSL ტერმინალისთვისაა.
 ბრძანებები საჭიროების მიხედვით გაუშვი; მთელი ფაილი ერთიანად არ გაუშვა.
 `~` და `_` წინ უკუღმა დახრილი ხაზი არ დაამატო.
 
@@ -85,7 +85,11 @@
 ~/workspace_tools/video_studio/run_hessen_video.sh --music /mnt/s/Video_Studio/music/hessen_news.mp3
 ```
 
-*(თუ `S:\Video_Studio\music\` ცარიელია, ვიდეო უპრობლემოდ მხოლოდ ხმით დარენდერდება. ფაილის სახელში `hessen` ან `smartsignalhub` მიწერით პროექტისთვის შესაბამისი ტრეკი აირჩევა).*
+*(თუ `S:\Video_Studio\music\` ცარიელია, ვიდეო უპრობლემოდ მხოლოდ ხმით დარენდერდება. ფაილის სახელში `hessen_` ან `smartsignalhub_` პრეფიქსით არხების მუსიკა იმიჯნება და ყოველდღე ავტომატურად როტირებს; CC BY 4.0 ტრეკებისთვის ატრიბუცია ავტომატურად იკითხება `S:\Video_Studio\music\attributions.json`-იდან.)*
+
+**ვიზუალური მრავალფეროვნება (ავტომატურია, ხელით არ სჭირდება):**
+- `engine/visual_style.py` და `remotion/src/layouts.tsx` ყოველდღიურად ავტომატურად ანაცვლებენ 4 ლეიაუთს (`broadcast_card`, `split_editorial`, `headline_kinetic`, `terminal_pulse`), 4 გადასვლას, სუბტიტრების 2 სტილს (`kinetic`, `pill`) და Hessen Jobs-ის ცალკე ზურმუხტისფერ კარიერულ პალიტრას.
+- Frame 0 იყენებს დღის #1 ამბის ილუსტრაციასა და დიდ ჰუკ-სათაურს.
 
 **კონკრეტული თარიღი (`run_hessen_video.sh`-ისთვის):**
 
@@ -171,12 +175,19 @@ wsl -d Ubuntu -- /home/sandro/workspace_tools/video_studio/run_video.sh /home/sa
 # სამივე უახლესი ვიდეოს ატვირთვა (პირდაპირ Public):
 ~/workspace_tools/video_studio/run_youtube_upload.sh --all
 
-# სურვილისამებრ Private რეჟიმში ატვირთვა:
+# სურვილისამებრ Private რეჟიმში ან კონკრეტულ დროზე დაგეგმილი ატვირთვა (--publish-at UTC ISO-8601):
 ~/workspace_tools/video_studio/run_youtube_upload.sh --all --privacy private
+~/workspace_tools/video_studio/run_youtube_upload.sh --channel hessen --video /mnt/s/Video_Studio/output/hessen_jobs_animated/YYYY-MM-DD/hessen_jobs_YYYY-MM-DD_de_9x16.mp4 --publish-at 2026-12-14T07:30:00Z
 
-# სრული ყოველდღიური ციკლი (3 ვიდეოს რენდერი + YouTube Shorts + Facebook Reels ატვირთვა, დღეში მაქს. 1-ჯერ):
+# დილის Hessen Jobs ციკლი (10:00 WSL cron: Jobs რენდერი + YouTube + FB + IG):
+~/workspace_tools/video_studio/run_daily_jobs.sh
+
+# საღამოს სრული ციკლი (19:00 Task Scheduler: Hessen News + Crypto + YouTube/FB/IG; გაცდენილი Jobs-ის fallback 08:30-ზე):
 ~/workspace_tools/video_studio/run_daily_all.sh
 ~/workspace_tools/video_studio/run_daily_all.sh --force
+
+# საიტების ლოკალური AI ილუსტრატორი (16:9 WebP სურათები Hessen / Crypto ნიუსებისთვის):
+~/workspace_tools/video_studio/run_illustrate.sh --help
 ```
 
 ### Facebook Pages Reels ავტომატური ატვირთვა (`Meta Graph API v27.0`)
@@ -212,7 +223,7 @@ wsl -d Ubuntu -- /home/sandro/workspace_tools/video_studio/run_video.sh /home/sa
 ~/workspace_tools/video_studio/run_instagram_upload.sh --all
 ```
 
-*(Windows Task Scheduler-ში დარეგისტრირებულია ავტომატური დავალება **`Universal Video Studio Daily`** ყოველდღე **19:00**-ზე — ავტომატურად არენდერებს 3 ვიდეოს და ტვირთავს **YouTube Shorts**-ზე, **Facebook Reels**-ზე და **Instagram Reels**-ზე. თუ კომპიუტერი იმ დროს გამორთულია, ჩართვისთანავე ერთხელ გაეშვება. ლოგები: `S:\Video_Studio\state\daily_logs\`.)*
+*(განრიგი გაყოფილია ორ დროზე: **10:00** WSL cron `run_daily_jobs.sh` [Hessen Jobs] და **19:00** Windows Task Scheduler **`Universal Video Studio Daily`** `run_daily_all.sh` [Hessen News + SmartSignalHub Crypto + გაცდენილი Jobs-ის 08:30 fallback]. ორივე იყენებს საერთო GPU ლოკს `~/.cache/video_studio_gpu.lock`, ხოლო YouTube OAuth (`In production`) და `rclone` Drive API მუშაობს პირად Google Cloud პროექტზე `videostudio-youtube-516817`. ლოგები: `S:\Video_Studio\state\daily_logs\`.)*
 
 ---
 

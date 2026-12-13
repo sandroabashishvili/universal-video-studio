@@ -11,8 +11,8 @@ news_items_YYYY-MM-DD.json
   → Story Selection & Cross-Day Deduplication (max 1 police item, promo/stub filters)
   → Local Ollama Scriptwriter (gemma3:12b, auto DE/EN language detection)
   → Local AI Illustrator on GTX 1070 (SG161222/Realistic_Vision_V5.1_noVAE + sd-vae-ft-mse, FP32 safe mode)
-  → Local Neural TTS (Kokoro-82M German Martin / English Michael + FFmpeg broadcast mastering & normalized music bed)
-  → Remotion EGL Renderer (MP4 + Standalone Cover Thumbnail + Master SRT + Upload Caption)
+  → Local Neural TTS (Kokoro-82M German Martin / English Michael + FFmpeg broadcast mastering & channel-separated normalized music pool)
+  → Remotion EGL Renderer (4 rotating visual layouts, Frame-0 hook intro, kinetic/pill subtitles, MP4 + Cover Thumbnail + SRT + Caption)
 ```
 
 ## Quick Start (Ubuntu / WSL)
@@ -51,7 +51,8 @@ news_items_YYYY-MM-DD.json
 - **Local AI models (stored on `S:\`, excluded from Git & backups):**
   - TTS models: `S:\Video_Studio\models\tts\` (`/mnt/s/Video_Studio/models/tts/`)
   - Image model cache (`HF_HOME`): `S:\Video_Studio\models\hf_cache\` (`/mnt/s/Video_Studio/models/hf_cache/`)
-- **Optional royalty-free background music (`--music auto`):** `S:\Video_Studio\music\` (`/mnt/s/Video_Studio/music/`)
+- **Optional royalty-free background music (`--music auto`):** `S:\Video_Studio\music\` (`/mnt/s/Video_Studio/music/`, channel-prefixed `hessen_*.mp3` / `smartsignalhub_*.mp3` with automatic daily rotation and optional CC-BY credits via `attributions.json`)
+- **Daily Visual Diversity (`engine/visual_style.py` + `remotion/src/layouts.tsx`):** Automatically rotates across 4 distinct Remotion layouts (`broadcast_card`, `split_editorial`, `headline_kinetic`, `terminal_pulse`), 4 scene transitions, 2 subtitle styles (`kinetic`, `pill`), unique Frame-0 story hook covers, and channel-distinct color palettes (including a dedicated emerald career palette for Hessen Jobs).
 - **Cross-day story & upload history (prevents repeat coverage & duplicate uploads):**
   - `S:\Video_Studio\state\posted_history.json`
   - `S:\Video_Studio\state\youtube_upload_history.json`
