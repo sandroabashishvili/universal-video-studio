@@ -60,7 +60,10 @@ news_items_YYYY-MM-DD.json
 - **OAuth / API secrets (strictly outside Git & backups):** `S:\Video_Studio\secrets\` (`youtube_client_secret.json`, `youtube_token_*.json`, `facebook_pages_tokens.json`)
 - **Channel branding assets:** `S:\Video_Studio\branding\`
 - **Rendered videos:** `S:\Video_Studio\output\` (`/mnt/s/Video_Studio/output/`)
-- **Automated Daily Publishing (`run_daily_all.sh`, Windows Task Scheduler 19:00):** Renders all 3 reels, uploads to YouTube Shorts (`publisher/youtube_uploader.py`, Data API v3, `public` + SRT + thumbnail), publishes native Facebook Reels (`publisher/facebook_uploader.py`, Meta Graph API v27.0, never-expiring Page tokens), and publishes Instagram Business Reels (`publisher/instagram_uploader.py`, async `video_url` via temporary `rclone` staging with automatic cleanup).
+- **Automated Multi-Time Publishing (`run_daily_jobs.sh` @ 10:00 & `run_daily_all.sh` @ 19:00):**
+  - **10:00 (WSL cron):** Renders `Hessen Aktuell · Jobs` (using shared `~/.cache/video_studio_gpu.lock`) and publishes to YouTube Shorts, Facebook Reels, and Instagram Reels.
+  - **19:00 (Windows Task Scheduler):** Renders `Hessen Aktuell · News` and `SmartSignalHub · Crypto`, publishing to YouTube Shorts (`publisher/youtube_uploader.py`, Data API v3, SRT + custom thumbnail + optional `--publish-at` scheduling), native Facebook Reels (`publisher/facebook_uploader.py`, Meta Graph API, never-expiring Page tokens), and Instagram Business Reels (`publisher/instagram_uploader.py`). If the morning Jobs run was missed, `19:00` renders it as a fallback and schedules YouTube release for `08:30` the next morning via `--publish-at`.
+- **Shared Editorial Web Illustrator (`engine/site_illustrator.py` / `run_illustrate.sh`):** Generates story-matched `16:9` (`768×432`) WebP editorial illustrations for static websites (`Hessen Aktuell` and `Bitcoin Live Signals`) using the same local GPU lock and cross-day WebP cache reuse.
 
 ## Approved Local Models
 

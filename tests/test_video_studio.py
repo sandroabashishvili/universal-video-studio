@@ -280,12 +280,12 @@ class VideoStudioUnitTests(unittest.TestCase):
                 lang="de",
                 domain_style="hessen_jobs",
                 remotion_scenes=[
-                    {"kind": "card", "badge": "OFFENBACH · STELLENANGEBOT", "title": "Spezialist*in", "source": "Quelle: Stadt Offenbach"},
+                    {"kind": "card", "badge": "OFFENBACH · STELLENANGEBOT", "title": "Forstwirt*in Stadtwald (m/w/d)", "source": "Quelle: Stadt Offenbach"},
                     {"kind": "card", "badge": "FRANKFURT · STELLENANGEBOT", "title": "Buchhaltung", "source": "Quelle: Stadt Frankfurt"},
                     {"kind": "card", "badge": "GIESSEN · STELLENANGEBOT", "title": "Leitung", "source": "Quelle: Stadt Gießen"},
                 ],
             )
-            self.assertIn("Neue Jobs in Offenbach, Frankfurt & Gießen — Öffentlicher Dienst", cap_jobs.read_text(encoding="utf-8"))
+            self.assertIn("Forstwirt*in Stadtwald (Offenbach) + 2 Jobs in Hessen", cap_jobs.read_text(encoding="utf-8"))
 
             cap_news = Path(td) / "news_caption.txt"
             _write_upload_caption(

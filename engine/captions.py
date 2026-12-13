@@ -97,6 +97,17 @@ def _write_master_srt(remotion_scenes: list[dict], fps: int, out_srt: Path) -> P
     return write_srt_file(cues, out_srt)
 
 
+def _short_job_hook(raw_title: str, max_len: int = 48) -> str:
+    """Clean gender tag suffixes and trim a German job title to a crisp, high-CTR hook."""
+    cleaned = re.sub(r"\s*\((?:m/w/d|w/m/d|d/m/w|m/w/x|w/m/x|d/w/m)\)", "", raw_title or "", flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" ,;:-")
+    if len(cleaned) <= max_len:
+        return cleaned
+    trimmed = cleaned[:max_len].rsplit(" ", 1)[0].rstrip(" ,;:-/")
+    trimmed = re.sub(r"\s+(?:und|oder|für|der|die|das|im|in|am|bei)$", "", trimmed, flags=re.IGNORECASE)
+    return trimmed or cleaned[:max_len].strip()
+
+
 def _write_upload_caption(
     out_txt: Path,
     brand_name: str,
@@ -111,20 +122,16 @@ def _write_upload_caption(
     if domain_style == "crypto":
         title_line = f"{hook} — What Traders Are Watching"
     elif domain_style == "hessen_jobs":
-        cities: list[str] = []
-        for c in cards:
-            raw_city = str(c.get("badge") or "").split("·")[0].strip()
-            if not raw_city:
-                continue
-            pretty = "Gießen" if raw_city.upper() == "GIESSEN" else raw_city.title()
-            if pretty not in cities:
-                cities.append(pretty)
-        if len(cities) >= 3:
-            title_line = f"Neue Jobs in {cities[0]}, {cities[1]} & {cities[2]} — Öffentlicher Dienst"
-        elif cities:
-            title_line = f"Neue Jobs in {' & '.join(cities)} — Öffentlicher Dienst"
+        lead_job = _short_job_hook(hook, max_len=48)
+        raw_city = str(cards[0].get("badge") or "").split("·")[0].strip() if cards else ""
+        lead_city = "Gießen" if raw_city.upper() == "GIESSEN" else raw_city.title()
+        extra = max(len(cards) - 1, 0)
+        if lead_job and lead_city and extra > 0:
+            title_line = f"{lead_job} ({lead_city}) + {extra} Jobs in Hessen"
+        elif lead_job and lead_city:
+            title_line = f"{lead_job} ({lead_city}) — Jobs in Hessen"
         else:
-            title_line = f"{hook} — Jobs in Hessen"
+            title_line = f"{lead_job or hook} — Jobs in Hessen"
     elif domain_style == "hessen":
         title_line = f"{hook} — Hessen Aktuell"
     else:

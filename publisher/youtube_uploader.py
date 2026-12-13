@@ -157,7 +157,12 @@ def _get_authenticated_service(
                 f"(select Brand Account '{profile['label']}' in browser!)...",
                 flush=True,
             )
-            creds = flow.run_local_server(port=0, open_browser=False)
+            creds = flow.run_local_server(
+                port=0,
+                open_browser=False,
+                authorization_prompt_message="Please visit this URL to authorize this application: {url}",
+                prompt="select_account consent",
+            )
         token_path.parent.mkdir(parents=True, exist_ok=True)
         token_path.write_text(creds.to_json(), encoding="utf-8")
 
@@ -196,6 +201,7 @@ def upload_video_to_youtube(
     video_path: Path,
     channel_key: str,
     privacy: str = "public",
+    publish_at: str | None = None,
     dry_run: bool = False,
     force: bool = False,
     history_path: Path = DEFAULT_UPLOAD_HISTORY,
@@ -218,10 +224,12 @@ def upload_video_to_youtube(
     srt_file = src.with_suffix(".srt")
     thumb_file = src.with_name(f"{src.stem}_thumbnail.png")
 
+    effective_privacy = "private" if publish_at else privacy
     meta = parse_caption_file(caption_txt, fallback_title=src.stem)
     if dry_run:
         print(f"[youtube][DRY-RUN] Channel: {profile['label']} ({profile['expected_channel_id']})", flush=True)
-        print(f"[youtube][DRY-RUN] Video:   {src.name} | Privacy: {privacy}", flush=True)
+        sched_note = f" | PublishAt: {publish_at}" if publish_at else ""
+        print(f"[youtube][DRY-RUN] Video:   {src.name} | Privacy: {effective_privacy}{sched_note}", flush=True)
         print(f"[youtube][DRY-RUN] Title:   {meta['title']}", flush=True)
         print(f"[youtube][DRY-RUN] Tags:    {', '.join(meta['tags'][:8])}", flush=True)
         print(f"[youtube][DRY-RUN] SRT:     {srt_file.exists()} | Thumb: {thumb_file.exists()}", flush=True)
@@ -235,6 +243,15 @@ def upload_video_to_youtube(
         secrets_dir=secrets_dir,
     )
 
+    status_block: dict[str, Any] = {
+        "privacyStatus": effective_privacy,
+        "embeddable": True,
+        "publicStatsViewable": True,
+        "selfDeclaredMadeForKids": False,
+    }
+    if publish_at:
+        status_block["publishAt"] = publish_at
+
     body = {
         "snippet": {
             "title": meta["title"],
@@ -244,15 +261,11 @@ def upload_video_to_youtube(
             "defaultLanguage": profile["default_language"],
             "defaultAudioLanguage": profile["default_language"],
         },
-        "status": {
-            "privacyStatus": privacy,
-            "embeddable": True,
-            "publicStatsViewable": True,
-            "selfDeclaredMadeForKids": False,
-        },
+        "status": status_block,
     }
 
-    print(f"[youtube] Uploading {src.name} -> {profile['label']} (privacy={privacy})...", flush=True)
+    sched_log = f", publishAt={publish_at}" if publish_at else ""
+    print(f"[youtube] Uploading {src.name} -> {profile['label']} (privacy={effective_privacy}{sched_log})...", flush=True)
     media = MediaFileUpload(str(src), mimetype="video/mp4", chunksize=4 * 1024 * 1024, resumable=True)
     req = service.videos().insert(part="snippet,status", body=body, media_body=media)
     response = None

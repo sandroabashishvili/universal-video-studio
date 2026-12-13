@@ -8,6 +8,8 @@ remotion/public/run_*/
 remotion/public/verify_*/
 output/
 models/
+secrets/
+*.local.json
 .env
 *.mp4
 *.wav

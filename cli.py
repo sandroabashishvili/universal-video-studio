@@ -59,6 +59,7 @@ def main() -> int:
     p_yt.add_argument("--all", action="store_true", help="Upload latest pending videos for ALL configured channels")
     p_yt.add_argument("--video", type=Path, default=None, help="Upload one specific MP4 file instead of auto-selecting latest")
     p_yt.add_argument("--privacy", choices=["private", "unlisted", "public"], default="public", help="YouTube privacy status (default: public)")
+    p_yt.add_argument("--publish-at", default=None, help="Schedule public release at ISO-8601 UTC time (e.g. 2026-12-14T07:30:00Z); automatically sets privacy=private")
     p_yt.add_argument("--dry-run", action="store_true", help="Preview title, tags, and files without uploading")
     p_yt.add_argument("--force", action="store_true", help="Re-upload even if already recorded in youtube_upload_history.json")
 
@@ -171,6 +172,7 @@ def main() -> int:
                     video_path=vp,
                     channel_key=ch,
                     privacy=args.privacy,
+                    publish_at=args.publish_at,
                     dry_run=args.dry_run,
                     force=args.force,
                 )

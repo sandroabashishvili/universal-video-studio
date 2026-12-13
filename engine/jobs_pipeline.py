@@ -206,7 +206,9 @@ def run_full_local_hessen_jobs_reel(
     )
     first_card = next((s for s in remotion_scenes if s.get("kind") == "card"), None)
     raw_hook = (first_card.get("title") or "").strip() if first_card else ""
-    cover_hook = raw_hook if (raw_hook and len(raw_hook) <= 46) else f"{len(selected)} neue Jobs im öffentlichen Dienst"
+    from engine.captions import _short_job_hook
+    clean_hook = _short_job_hook(raw_hook, max_len=44)
+    cover_hook = clean_hook if clean_hook else f"{len(selected)} neue Jobs im öffentlichen Dienst"
 
     props = {
         "brandName": "HESSEN AKTUELL · JOBS",

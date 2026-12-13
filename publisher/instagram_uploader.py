@@ -171,14 +171,26 @@ def stage_video_to_temp_url(src: Path) -> tuple[str, str]:
     """Upload MP4 temporarily to user's Google Drive via rclone and return (remote_path, direct_https_url)."""
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     remote_path = f"{RCLONE_TEMP_DIR}/{stamp}_{src.name}"
-    subprocess.run(["rclone", "copyto", str(src), remote_path], check=True)
-    link = subprocess.check_output(["rclone", "link", remote_path], text=True).strip()
-    match = re.search(r"[?&]id=([A-Za-z0-9_-]+)|/d/([A-Za-z0-9_-]+)", link)
-    if not match:
-        raise RuntimeError(f"Could not extract Google Drive file ID from rclone link: {link}")
-    file_id = match.group(1) or match.group(2)
-    direct_url = f"https://drive.usercontent.google.com/download?id={file_id}&export=download&confirm=t"
-    return remote_path, direct_url
+    try:
+        subprocess.run(
+            ["rclone", "copyto", "--contimeout", "20s", "--timeout", "60s", str(src), remote_path],
+            check=True,
+            timeout=420,
+        )
+        link = subprocess.check_output(
+            ["rclone", "link", "--contimeout", "15s", "--timeout", "30s", "--low-level-retries", "8", remote_path],
+            text=True,
+            timeout=180,
+        ).strip()
+        match = re.search(r"[?&]id=([A-Za-z0-9_-]+)|/d/([A-Za-z0-9_-]+)", link)
+        if not match:
+            raise RuntimeError(f"Could not extract Google Drive file ID from rclone link: {link}")
+        file_id = match.group(1) or match.group(2)
+        direct_url = f"https://drive.usercontent.google.com/download?id={file_id}&export=download&confirm=t"
+        return remote_path, direct_url
+    except Exception:
+        cleanup_temp_remote(remote_path)
+        raise
 
 
 def cleanup_temp_remote(remote_path: str) -> None:
