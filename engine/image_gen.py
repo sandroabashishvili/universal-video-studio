@@ -15,15 +15,16 @@ DEFAULT_IMAGE_STEPS = 26
 DEFAULT_GUIDANCE_SCALE = 6.0
 
 DEFAULT_NEGATIVE_PROMPT = (
-    "(person, people, human, humans, man, woman, crowd, face, faces, portrait, hands, fingers, silhouette), "
-    "(deformed iris, deformed pupils, semi-realistic, cgi, 3d, render, sketch, cartoon, drawing, anime), "
-    "text, letters, numbers, words, destination sign, route board, display text, chart, graph, spreadsheet, table, ticker, newspaper, watermark, logo, "
-    "blurry, low quality, deformed, distorted, extra limbs, ugly, signature, border, frame, futuristic sci-fi, nsfw"
+    "(close-up face, deformed face, deformed eyes, deformed iris, deformed pupils, mutated hands, extra fingers, extra limbs, distorted body), "
+    "(semi-realistic, cgi, 3d, render, sketch, cartoon, drawing, anime), "
+    "text, letters, numbers, words, destination sign, route board, display text, chart, graph, spreadsheet, table, ticker, newspaper, watermark, brand logo, trademark, "
+    "blurry, low quality, deformed, distorted, ugly, signature, border, frame, futuristic sci-fi, nsfw"
 )
 
 ASPECT_GEN_SIZES: dict[str, tuple[int, int]] = {
     "9:16": (512, 896),
     "16:9": (768, 512),
+    "web16:9": (768, 448),
     "1:1": (640, 640),
 }
 
@@ -96,8 +97,8 @@ def generate_images_batch(
             t0 = time.time()
             gen = torch.Generator(device=device).manual_seed(seed_base + idx * 101)
             styled_prompt = (
-                f"RAW photo, {prompt}, architectural editorial photograph, 35mm lens, "
-                "natural light, sharp focus, realistic colors"
+                f"RAW candid editorial photo, {prompt}, 35mm lens, "
+                "natural cinematic lighting, sharp focus, authentic documentary colors"
             )
             result = pipe(
                 prompt=styled_prompt,
@@ -110,8 +111,13 @@ def generate_images_batch(
             )
             img = result.images[0]
             out_path.parent.mkdir(parents=True, exist_ok=True)
-            img.save(out_path, "PNG")
-            print(f"[image_gen] Saved {out_path.name} ({width}x{height}) in {time.time() - t0:.1f}s", flush=True)
+            if out_path.suffix.lower() == ".webp":
+                if fmt == "web16:9" and img.size == (768, 448):
+                    img = img.crop((0, 8, 768, 440))
+                img.save(out_path, "WEBP", quality=84, method=6)
+            else:
+                img.save(out_path, "PNG")
+            print(f"[image_gen] Saved {out_path.name} ({img.size[0]}x{img.size[1]}) in {time.time() - t0:.1f}s", flush=True)
             outputs.append(out_path)
     finally:
         del pipe

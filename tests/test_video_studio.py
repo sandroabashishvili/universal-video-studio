@@ -204,6 +204,8 @@ class VideoStudioUnitTests(unittest.TestCase):
         self.assertTrue(is_item_seen(reworded_today, seen))
         self.assertFalse(is_item_seen(unrelated, seen))
         self.assertTrue(_has_people_or_text_wall("Office employees reviewing charts at desks"))
+        self.assertTrue(_has_people_or_text_wall("Close-up portrait of a mayor smiling at camera"))
+        self.assertFalse(_has_people_or_text_wall("Pedestrians walking across a festive German square at dusk"))
         self.assertFalse(_has_people_or_text_wall("Glass facade of a modern courthouse in California at dusk"))
         self.assertEqual(DEFAULT_OLLAMA_MODEL, "gemma3:12b")
         self.assertEqual(pick_best_model(["qwen2.5:7b", "gemma3:12b"]), "gemma3:12b")
@@ -296,6 +298,40 @@ class VideoStudioUnitTests(unittest.TestCase):
                 remotion_scenes=[{"kind": "card", "badge": "KASSEL · KULTUR", "title": "Kassel vergibt Tanzfördermittel", "source": "Quelle: Stadt Kassel"}],
             )
             self.assertIn("Kassel vergibt Tanzfördermittel — Hessen Aktuell", cap_news.read_text(encoding="utf-8"))
+
+    def test_site_illustrator_key_and_cache_reuse(self) -> None:
+        from engine.site_illustrator import (
+            illustrate_items,
+            item_illustration_filename,
+            item_illustration_key,
+        )
+
+        item_a = {"link": "https://example.org/story-a", "title": "Bitcoin hits milestone"}
+        item_b = {"source_url": "https://kassel.de/news/1", "title": "Neuer Park in Kassel"}
+        self.assertEqual(len(item_illustration_key(item_a)), 12)
+        self.assertTrue(item_illustration_filename(item_a).startswith("ai_"))
+        self.assertTrue(item_illustration_filename(item_a).endswith(".webp"))
+        self.assertNotEqual(item_illustration_key(item_a), item_illustration_key(item_b))
+
+        with tempfile.TemporaryDirectory() as td:
+            cache_dir = Path(td) / "prev_day"
+            out_dir = Path(td) / "today"
+            cache_dir.mkdir()
+            out_dir.mkdir()
+            # Pre-populate cache_dir for item_a and out_dir for item_b
+            (cache_dir / item_illustration_filename(item_a)).write_bytes(b"RIFF" + b"0" * 3000)
+            (out_dir / item_illustration_filename(item_b)).write_bytes(b"RIFF" + b"0" * 3000)
+            stats = illustrate_items(
+                [item_a, item_b],
+                output_dir=out_dir,
+                site_type="crypto",
+                cache_dirs=[cache_dir],
+                max_items=5,
+            )
+            self.assertEqual(stats["existing"], 1)
+            self.assertEqual(stats["cached"], 1)
+            self.assertEqual(stats["generated"], 0)
+            self.assertTrue((out_dir / item_illustration_filename(item_a)).is_file())
 
 
 if __name__ == "__main__":

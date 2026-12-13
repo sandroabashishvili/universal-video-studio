@@ -176,11 +176,10 @@ def _find_ungrounded_numbers(source_item: dict[str, Any], story: dict[str, Any],
 
 
 def _has_people_or_text_wall(prompt: str) -> bool:
-    """Detect human/crowd or text-heavy chart/board terms that degrade SD 1.5 realism."""
+    """Detect close-up faces/hands or text-heavy chart/board terms that degrade SD 1.5 realism."""
     return bool(
         re.search(
-            r"\b(?:people|person|persons|human|humans|workers?|employees?|staff|traders?|officials?|"
-            r"politicians?|senators?|legislators?|crowd|audience|man|men|woman|women|face|faces|hands?|"
+            r"\b(?:close[- ]?up\s+(?:portrait|face|faces|hands?)|portrait\s+of|smiling\s+at\s+camera|"
             r"charts?|graphs?|spreadsheets?|ledgers?|tickers?|data\s+sheets?|data\s+boards?|screens?\s+showing)\b",
             prompt,
             flags=re.IGNORECASE,
@@ -194,41 +193,48 @@ def _direct_visual_scenes(
     chosen_model: str,
     timeout: int = 180,
 ) -> dict[int, str]:
-    """Dedicated English-only Visual Director that designs concrete photo scenes for Stable Diffusion."""
+    """Dedicated English-only Visual Director that designs lively, varied editorial photo scenes."""
     if domain_style == "crypto":
         style_note = (
-            "Modern editorial architectural and still-life photography strictly depicting the exact "
-            "real-world institution, city, landmark, or physical object belonging to THAT specific story "
-            "— completely empty of people and text screens, NEVER inventing unrelated themes."
+            "Lively, high-contrast editorial financial & tech photography strictly depicting each story's "
+            "real subject: gleaming physical golden Bitcoin coins, warm-lit hardware wallets, gold bars, "
+            "vibrant financial district streets with evening traffic and distant pedestrians in motion, "
+            "modern exchanges, institutional chambers, or glowing server corridors. Mix macro still-life, "
+            "dramatic dusk skylines, and warm interior scenes — NEVER repeat sterile gray office buildings."
         )
     elif domain_style == "hessen_jobs":
         style_note = (
-            "Authentic modern German architectural and empty interior photography matching the exact "
-            "profession, tools, and physical environment of each individual job opening — completely empty of people."
+            "Warm, authentic German workplace documentary photography matching each exact profession: "
+            "engineers inspecting a bridge or construction site from behind, paramedics beside a red rescue "
+            "vehicle, gardeners tending a sunlit park, specialists working at bright offices in over-the-shoulder "
+            "or medium-wide distance, modern laboratories, libraries, or workshops — vivid, human, and inviting."
         )
     else:
         style_note = (
-            "Authentic German documentary architectural and urban photography in Hesse matching the exact "
-            "real-world location, landmark, or civic subject of each individual news story — completely empty of people."
+            "Lively German photojournalism in Hesse matching each story's exact subject: bustling "
+            "cobblestone squares and festive markets with candid pedestrians at medium-wide distance, "
+            "trams and trains in motion, modern German vehicles on clean roads or assembly lines (no logos), "
+            "sunlit parks, cultural venues, historic landmarks, or emergency vehicles — rich variety of "
+            "framing, lighting, and color."
         )
     example_visuals = ",\n".join(
-        f'    {{"index": {i + 1}, "image_prompt": "Detailed 16-24 word ENGLISH architectural or object photograph description for story {i + 1} (no people, no text, no German)"}}'
+        f'    {{"index": {i + 1}, "image_prompt": "Detailed 16-24 word ENGLISH candid editorial photo description for story {i + 1} (varied framing, rich lighting, no close-up faces, no text, no German)"}}'
         for i in range(len(compact_items))
     )
-    director_prompt = f"""You are a senior architectural and documentary Art Director preparing image generation prompts for Stable Diffusion (which ONLY understands English).
+    director_prompt = f"""You are a senior magazine Photo Editor designing vivid, varied ENGLISH photo prompts for Stable Diffusion (which ONLY understands English).
 
-Read ALL {len(compact_items)} items below (which may be in German or English) and design ONE unique, concrete, realistic ENGLISH photograph prompt for EACH of the {len(compact_items)} items.
+Read ALL {len(compact_items)} items below (which may be in German or English) and design ONE unique, vivid, realistic ENGLISH photograph prompt for EACH of the {len(compact_items)} items.
 
 STRICT RULES:
 1. EXACT COUNT: Return EXACTLY {len(compact_items)} items in "visuals" (index 1 through {len(compact_items)}).
 2. ENGLISH ONLY: Translate EVERY German term into plain English. NEVER copy raw German words, gender asterisks (*in), or umlauts (ä/ö/ü/ß) into "image_prompt".
-3. STRICT SUBJECT MATCH: Base every prompt strictly on THAT specific item's own title, department, and summary (concrete foreground subject, authentic architecture or physical object, natural daylight or dusk lighting, 35mm lens — 16 to 24 English words).
-4. STRICTLY ZERO PEOPLE & ZERO FACES: NEVER depict people, workers, employees, traders, officials, politicians, crowds, silhouettes, faces, or hands. Always photograph empty architecture, landmarks, streets, interiors, vehicles, infrastructure, nature, or close-up physical objects.
-5. STRICTLY ZERO TEXT WALLS OR CHARTS: NEVER describe spreadsheets, stock tickers, data tables, graphs, newspapers, documents, or computer screens displaying numbers or text. Use real-world architectural landmarks, glass facades, vaults, bridges, skylines, or clean physical objects instead.
-6. COMPLETELY DISTINCT: Every item must depict a totally different visual subject and setting.
+3. STRICT SUBJECT MATCH: Base every prompt strictly on THAT specific item's title, topic, and summary (concrete foreground subject, authentic setting, natural or golden-hour/evening lighting, 35mm lens — 16 to 24 English words).
+4. NATURAL HUMAN LIFE (NO CLOSE-UP FACES): You MAY include candid pedestrians, commuters, visitors, or workers seen from behind, in silhouette, or at medium/wide distance in natural motion so scenes feel alive! NEVER request close-up portraits, faces looking at camera, or close-up hands.
+5. NO TEXT WALLS OR CHARTS: NEVER describe spreadsheets, stock tickers, data tables, graphs, newspapers, documents, engraved text on coins/bars, or screens displaying readable numbers/text. For crypto/Bitcoin stories, gleaming unengraved gold bullion, sleek hardware devices on warm wood/desk, sunlit/dusk cityscapes, and atmospheric tech scenes are encouraged!
+6. HIGH VISUAL VARIETY & BALANCED LIGHTING (ANTI-MONOTONY): Every item MUST use a distinctly different subject, framing (macro close-up object, wide street life, golden-hour dusk, bright interior, nature/transport), and color palette. Ensure rich, well-lit visibility — NEVER generate pitch-black minimal frames or two generic glass office buildings in the same batch.
 7. PHOTOGRAPHY STYLE: {style_note}
-8. LEGAL & SAFETY COMPLIANCE:
-   - NEVER show company logos, brand trademarks, readable signs, watermarks, or graphic violence.
+8. LEGAL & BRAND SAFETY:
+   - NEVER include corporate brand logos (VW, Mercedes, DB, Binance, Coinbase logos), readable signs, watermarks, or graphic violence. (Physical Bitcoin coin symbol is public domain and allowed.)
 
 Respond ONLY with valid JSON:
 {{
@@ -291,7 +297,7 @@ ITEMS:
             if attempt == 2 and out:
                 for k in sorted(out):
                     if _has_people_or_text_wall(out[k]):
-                        out[k] = f"{out[k]}, completely empty architectural scene with no people and no screens"
+                        out[k] = f"{out[k]}, wide candid documentary framing, no close-up faces and no readable screens"
                     print(f"[art_director] Scene {k} (final): {out[k]}", flush=True)
                 return out
         return {}

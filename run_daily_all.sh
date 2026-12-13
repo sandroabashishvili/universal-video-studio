@@ -35,6 +35,11 @@ exec > >(tee -a "${LOG_FILE}") 2>&1
 
 echo "=== Universal Video Studio Daily Run (${TODAY_ISO} $(date +%H:%M:%S)) ==="
 
+# Acquire shared GPU lock during rendering so site_illustrator never competes for GTX 1070 VRAM
+mkdir -p "${HOME}/.cache"
+exec 8>"${HOME}/.cache/video_studio_gpu.lock"
+flock 8
+
 # 1. Hessen Aktuell Daily News (DE)
 echo "[daily] [1/5] Rendering Hessen Aktuell News..."
 "${STUDIO_DIR}/run_hessen_video.sh"
@@ -51,6 +56,10 @@ if [[ -n "${LATEST_CRYPTO_JSON}" && -f "${LATEST_CRYPTO_JSON}" ]]; then
 else
   echo "[daily] [3/5] Warning: No SmartSignalHub news_items_*.json found; skipping crypto video."
 fi
+
+# Release shared GPU lock once local GPU renders finish (uploads are network-only)
+flock -u 8
+exec 8>&-
 
 # 4. Upload all pending videos to YouTube (MP4 + Title/Description + SRT + Thumbnail)
 echo "[daily] [4/5] Uploading pending videos to YouTube (privacy=${PRIVACY})..."
