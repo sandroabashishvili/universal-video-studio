@@ -16,7 +16,7 @@ from adapters.hessen_aktuell import (
     _select_diverse_jobs,
     _truncate_sentences,
 )
-from engine.audio_bed import resolve_music_track, stage_music_bed
+from engine.audio_bed import get_music_attribution, resolve_music_track, stage_music_bed
 from engine.captions import _build_word_karaoke_chunks, _write_master_srt, _write_upload_caption
 from engine.history import load_seen_keys, record_posted_items
 from engine.image_gen import DEFAULT_IMAGE_STEPS, generate_images_batch
@@ -261,6 +261,7 @@ def run_full_local_hessen_jobs_reel(
         lang="de",
         domain_style="hessen_jobs",
         remotion_scenes=remotion_scenes,
+        music_attribution=get_music_attribution(music_src),
     )
 
     saved_assets_dir = out_dir / "assets"

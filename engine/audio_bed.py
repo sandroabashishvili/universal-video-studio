@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from datetime import datetime
@@ -43,6 +44,22 @@ def resolve_music_track(
     matched = [f for f in tracks if prefix in f.stem.lower()]
     pool = matched or tracks
     return pool[int(dt.strftime("%Y%m%d")) % len(pool)]
+
+
+def get_music_attribution(music_src: Path | None) -> str:
+    """Return optional CC-BY attribution credit from attributions.json beside music_src."""
+    if music_src is None:
+        return ""
+    attr_file = music_src.parent / "attributions.json"
+    if not attr_file.is_file():
+        return ""
+    try:
+        data = json.loads(attr_file.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return str(data.get(music_src.name, "")).strip()
+    except Exception:
+        return ""
+    return ""
 
 
 def stage_music_bed(

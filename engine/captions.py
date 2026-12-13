@@ -116,6 +116,7 @@ def _write_upload_caption(
     lang: str,
     domain_style: str,
     remotion_scenes: list[dict],
+    music_attribution: str = "",
 ) -> Path:
     cards = [s for s in remotion_scenes if s.get("kind") == "card"]
     hook = cards[0]["title"] if cards else brand_name
@@ -138,6 +139,7 @@ def _write_upload_caption(
         title_line = f"{hook} | {brand_name} ({date_badge})"
     bullets = "\n".join(f"• {c['title']} ({c['source']})" for c in cards)
 
+    attr_block = f"{music_attribution.strip()}\n\n" if (music_attribution or "").strip() else ""
     if lang == "de" and domain_style == "hessen_jobs":
         tags = "#JobsInHessen #HessenJobs #ÖffentlicherDienst #Kassel #Frankfurt #Wiesbaden #Karriere #Shorts"
         body = (
@@ -147,7 +149,7 @@ def _write_upload_caption(
             f"{bullets}\n\n"
             f"Alle offenen Stellen & direkte Bewerbungslinks: https://{website}\n"
             f"Hinweis: Symbolbilder (KI-generiert) · Alle Stellen richten sich an alle Geschlechter (w/m/d).\n\n"
-            f"{tags}\n"
+            f"{attr_block}{tags}\n"
         )
     elif lang == "de":
         tags = (
@@ -162,7 +164,7 @@ def _write_upload_caption(
             f"{bullets}\n\n"
             f"Alle Details & Originalquellen: https://{website}\n"
             f"Hinweis: Symbolbilder (KI-generiert).\n\n"
-            f"{tags}\n"
+            f"{attr_block}{tags}\n"
         )
     else:
         tags = (
@@ -182,7 +184,7 @@ def _write_upload_caption(
             f"{bullets}\n\n"
             f"Full details & live updates: https://{website}\n"
             f"{note_line}\n\n"
-            f"{tags}\n"
+            f"{attr_block}{tags}\n"
         )
     out_txt.write_text(body, encoding="utf-8")
     return out_txt

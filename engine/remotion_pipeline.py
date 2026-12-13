@@ -16,7 +16,7 @@ from adapters.hessen_aktuell import (
     _select_diverse_news,
     _truncate_sentences,
 )
-from engine.audio_bed import resolve_music_track, stage_music_bed
+from engine.audio_bed import get_music_attribution, resolve_music_track, stage_music_bed
 from engine.captions import _build_word_karaoke_chunks, _write_master_srt, _write_upload_caption
 from engine.history import is_item_seen, item_dedup_keys, load_seen_keys, record_posted_items
 from engine.image_gen import DEFAULT_IMAGE_STEPS, generate_images_batch
@@ -448,6 +448,7 @@ def run_animated_from_json(
         lang=detected_lang,
         domain_style=domain_style,
         remotion_scenes=remotion_scenes,
+        music_attribution=get_music_attribution(music_src),
     )
 
     saved_assets_dir = out_dir / "assets"
