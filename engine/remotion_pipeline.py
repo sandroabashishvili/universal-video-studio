@@ -182,10 +182,7 @@ def _build_remotion_scenes(
     intro_vo = (script.get("intro_voiceover") or f"Welcome to {preset.get('name')} for {locale['date_spoken']}.").strip()
     intro_wav = synthesize_local_piper(intro_vo, stage_dir / "audio_00.wav", voice_id=resolved_voice)
     intro_dur = max(intro_wav.duration_sec + 0.35, 2.2)
-    first_story_headline = (
-        (stories_by_idx.get(1, {}).get("headline") or (selected[0].get("title") if selected else "") or "").strip()
-    )
-    intro_body = first_story_headline if (domain_style == "crypto" and first_story_headline) else locale["intro_sub"]
+    intro_body = locale["intro_sub"]
     intro_media = (
         f"{run_id}/scene_01_story.png"
         if (stage_dir / "scene_01_story.png").exists()
