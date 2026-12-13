@@ -24,6 +24,7 @@ from engine.remotion_pipeline import REMOTION_DIR, _render_remotion_artifacts
 from engine.schema import DEFAULT_OUTPUT_ROOT, FORMAT_DIMENSIONS, load_preset
 from engine.scriptwriter import direct_job_visual_prompts
 from engine.tts_local import default_piper_voice_for_lang, synthesize_local_piper
+from engine.visual_style import resolve_daily_visual_recipe
 
 
 def _format_spoken_german_date(raw: str) -> str:
@@ -48,6 +49,11 @@ def _build_job_scenes(
     intro_vo = f"{len(selected)} neue Jobs in Hessen am {date_spoken}."
     intro_wav = synthesize_local_piper(intro_vo, stage_dir / "audio_00.wav", voice_id=resolved_voice)
     intro_dur = max(intro_wav.duration_sec + 0.45, 3.0)
+    intro_media = (
+        f"{run_id}/scene_01_story.png"
+        if (stage_dir / "scene_01_story.png").exists()
+        else f"{run_id}/scene_00_intro.png"
+    )
     scenes.append(
         {
             "kind": "intro",
@@ -55,7 +61,7 @@ def _build_job_scenes(
             "title": "Hessen Aktuell · Jobs",
             "body": "Aktuelle Stellen im öffentlichen Dienst",
             "source": "",
-            "mediaFile": f"{run_id}/scene_00_intro.png",
+            "mediaFile": intro_media,
             "audioFile": f"{run_id}/audio_00.wav",
             "durationFrames": math.ceil(intro_dur * fps),
             "zoomDirection": "in",
@@ -209,6 +215,12 @@ def run_full_local_hessen_jobs_reel(
     from engine.captions import _short_job_hook
     clean_hook = _short_job_hook(raw_hook, max_len=44)
     cover_hook = clean_hook if clean_hook else f"{len(selected)} neue Jobs im öffentlichen Dienst"
+    visual = resolve_daily_visual_recipe("hessen_jobs", dt, preset["theme"])
+    print(
+        f"[visual] Layout={visual['layoutVariant']} | Subtitles={visual['subtitleStyle']} | "
+        f"Transition={visual['transitionStyle']} | Accent={visual['theme']['accent']}",
+        flush=True,
+    )
 
     props = {
         "brandName": "HESSEN AKTUELL · JOBS",
@@ -216,21 +228,17 @@ def run_full_local_hessen_jobs_reel(
         "website": jobs_website,
         "logoFile": logo_rel,
         "coverHook": cover_hook,
+        "layoutVariant": visual["layoutVariant"],
+        "subtitleStyle": visual["subtitleStyle"],
+        "transitionStyle": visual["transitionStyle"],
+        "storyCounterPrefix": visual["storyCounterPrefix"],
         "musicFile": music_rel,
         "musicVolume": music_vol,
         "showSubtitles": show_subtitles,
         "fps": fps,
         "width": width,
         "height": height,
-        "theme": {
-            "bgTop": preset["theme"]["bg_top"],
-            "bgBottom": preset["theme"]["bg_bottom"],
-            "accent": preset["theme"]["accent"],
-            "accentSecondary": preset["theme"]["accent_secondary"],
-            "cardBg": preset["theme"]["card_bg"],
-            "textPrimary": preset["theme"]["text_primary"],
-            "textSecondary": preset["theme"]["text_secondary"],
-        },
+        "theme": visual["theme"],
         "scenes": remotion_scenes,
     }
 

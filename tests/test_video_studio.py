@@ -333,6 +333,24 @@ class VideoStudioUnitTests(unittest.TestCase):
             self.assertEqual(stats["generated"], 0)
             self.assertTrue((out_dir / item_illustration_filename(item_a)).is_file())
 
+    def test_daily_visual_recipe_rotates_and_separates_jobs_from_news(self) -> None:
+        from engine.visual_style import VALID_LAYOUTS, resolve_daily_visual_recipe
+
+        base = load_preset("hessen_aktuell")["theme"]
+        d1 = datetime(2026, 12, 13)
+        d2 = datetime(2026, 12, 14)
+        news_d1 = resolve_daily_visual_recipe("hessen", d1, base)
+        news_d2 = resolve_daily_visual_recipe("hessen", d2, base)
+        jobs_d1 = resolve_daily_visual_recipe("hessen_jobs", d1, base)
+        crypto_d1 = resolve_daily_visual_recipe("crypto", d1, load_preset("smartsignalhub")["theme"])
+
+        self.assertIn(news_d1["layoutVariant"], VALID_LAYOUTS)
+        self.assertNotEqual(news_d1["layoutVariant"], news_d2["layoutVariant"])
+        self.assertNotEqual(news_d1["layoutVariant"], jobs_d1["layoutVariant"])
+        self.assertNotEqual(news_d1["theme"]["accent"], jobs_d1["theme"]["accent"])
+        self.assertEqual(jobs_d1["storyCounterPrefix"], "JOB")
+        self.assertEqual(crypto_d1["storyCounterPrefix"], "SIGNAL")
+
 
 if __name__ == "__main__":
     unittest.main()

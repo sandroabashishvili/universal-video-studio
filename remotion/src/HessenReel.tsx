@@ -10,86 +10,23 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import type { ReelProps, RemotionScene, SubtitleChunk, ThemeProps } from "./types";
-
-const FONT_STACK =
-  '"DejaVu Sans", "Liberation Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-
-const KaraokeSubtitles: React.FC<{
-  chunks: SubtitleChunk[];
-  fps: number;
-  accentColor: string;
-  isVertical: boolean;
-}> = ({ chunks, fps, accentColor, isVertical }) => {
-  const frame = useCurrentFrame();
-  const sec = frame / fps;
-
-  const active = chunks.find((c) => sec >= c.startSec && sec <= c.endSec + 0.12);
-  if (!active) return null;
-
-  const chunkStartFrame = Math.round(active.startSec * fps);
-  const pop = spring({
-    frame: Math.max(0, frame - chunkStartFrame),
-    fps,
-    config: { damping: 16, stiffness: 220, mass: 0.6 },
-  });
-
-  // Safe zone: bottom 510px on 9:16 sits cleanly above YouTube Shorts / Facebook / Instagram Reels captions
-  return (
-    <div
-      style={{
-        position: "absolute",
-        left: isVertical ? 56 : 120,
-        right: isVertical ? 135 : 120,
-        bottom: isVertical ? 510 : 54,
-        display: "flex",
-        justifyContent: "center",
-        pointerEvents: "none",
-      }}
-    >
-      <div
-        style={{
-          background: "rgba(7, 11, 20, 0.88)",
-          border: "1px solid rgba(255, 255, 255, 0.16)",
-          boxShadow: "0 16px 40px rgba(0, 0, 0, 0.55)",
-          borderRadius: 22,
-          padding: isVertical ? "16px 28px" : "14px 26px",
-          display: "flex",
-          flexWrap: "wrap",
-          justifyContent: "center",
-          gap: "12px 26px",
-          transform: `translateY(${interpolate(pop, [0, 1], [14, 0])}px) scale(${interpolate(pop, [0, 1], [0.95, 1])})`,
-          opacity: interpolate(pop, [0, 1], [0, 1]),
-        }}
-      >
-        {active.words.map((w, i) => {
-          const isCurrent = sec >= w.startSec - 0.03 && sec <= w.endSec + 0.08;
-          const isPast = sec > w.endSec + 0.08;
-          return (
-            <span
-              key={`${i}-${w.word}`}
-              style={{
-                fontFamily: FONT_STACK,
-                fontSize: isVertical ? 42 : 36,
-                fontWeight: 800,
-                lineHeight: 1.2,
-                padding: "0 2px",
-                color: isCurrent ? "#FBBF24" : isPast ? "#F8FAFC" : "#CBD5E1",
-                textShadow: isCurrent
-                  ? `0 0 22px ${accentColor}88, 0 2px 6px rgba(0,0,0,0.8)`
-                  : "0 2px 6px rgba(0,0,0,0.7)",
-                transform: isCurrent ? "scale(1.03)" : "scale(1.0)",
-                display: "inline-block",
-              }}
-            >
-              {w.word}
-            </span>
-          );
-        })}
-      </div>
-    </div>
-  );
-};
+import {
+  FONT_STACK,
+  IntroHookLayout,
+  KaraokeSubtitles,
+  MONO_STACK,
+  StoryCardLayout,
+  computeTransitionStyle,
+  resolveSceneTransition,
+} from "./layouts";
+import type {
+  LayoutVariant,
+  ReelProps,
+  RemotionScene,
+  SubtitleStyle,
+  ThemeProps,
+  TransitionStyle,
+} from "./types";
 
 const SceneView: React.FC<{
   scene: RemotionScene;
@@ -99,6 +36,11 @@ const SceneView: React.FC<{
   dateLabel: string;
   website: string;
   logoFile: string;
+  coverHook: string;
+  layoutVariant: LayoutVariant;
+  subtitleStyle: SubtitleStyle;
+  transitionStyle: TransitionStyle;
+  storyCounterPrefix: string;
   showSubtitles: boolean;
   theme: ThemeProps;
 }> = ({
@@ -109,6 +51,11 @@ const SceneView: React.FC<{
   dateLabel,
   website,
   logoFile,
+  coverHook,
+  layoutVariant,
+  subtitleStyle,
+  transitionStyle,
+  storyCounterPrefix,
   showSubtitles,
   theme,
 }) => {
@@ -117,37 +64,20 @@ const SceneView: React.FC<{
   const isVertical = height > width;
   const dur = Math.max(scene.durationFrames, 1);
 
-  // CRITICAL: Scene 0 starts at full opacity=1 on Frame 0 so platforms never grab a black thumbnail!
-  const fadeIn =
-    sceneIdx === 0
-      ? 1
-      : interpolate(frame, [0, 9], [0, 1], {
-          extrapolateLeft: "clamp",
-          extrapolateRight: "clamp",
-        });
-  const fadeOut =
-    sceneIdx === totalScenes - 1
-      ? interpolate(frame, [Math.max(1, dur - 8), dur], [1, 0.85], {
-          extrapolateLeft: "clamp",
-          extrapolateRight: "clamp",
-        })
-      : interpolate(frame, [Math.max(1, dur - 9), dur], [1, 0], {
-          extrapolateLeft: "clamp",
-          extrapolateRight: "clamp",
-        });
-  const sceneOpacity = Math.min(fadeIn, fadeOut);
+  const activeTransition = resolveSceneTransition(transitionStyle, sceneIdx);
+  const transitionCss = computeTransitionStyle(activeTransition, frame, dur, sceneIdx, totalScenes);
 
-  // Continuous silky Ken Burns zoom + gentle drift
+  // Continuous silky Ken Burns zoom + gentle drift (varied direction per scene)
   const scale =
     scene.zoomDirection === "out"
-      ? interpolate(frame, [0, dur], [1.13, 1.02], { extrapolateRight: "clamp" })
-      : interpolate(frame, [0, dur], [1.02, 1.13], { extrapolateRight: "clamp" });
+      ? interpolate(frame, [0, dur], [1.14, 1.02], { extrapolateRight: "clamp" })
+      : interpolate(frame, [0, dur], [1.02, 1.14], { extrapolateRight: "clamp" });
   const panX =
     sceneIdx % 2 === 0
-      ? interpolate(frame, [0, dur], [-14, 14], { extrapolateRight: "clamp" })
-      : interpolate(frame, [0, dur], [14, -14], { extrapolateRight: "clamp" });
+      ? interpolate(frame, [0, dur], [-16, 16], { extrapolateRight: "clamp" })
+      : interpolate(frame, [0, dur], [16, -16], { extrapolateRight: "clamp" });
 
-  // On Scene 0 (Intro), keep Frame 0 immediately legible and bold, with subtle entrance boost
+  // On Scene 0 (Intro), keep Frame 0 immediately legible and bold for platform thumbnails
   const isFirst = sceneIdx === 0;
   const cardSpring = isFirst
     ? 1
@@ -171,18 +101,18 @@ const SceneView: React.FC<{
         config: { damping: 16, stiffness: 155, mass: 0.8 },
       });
   const bodySpring = isFirst
-    ? interpolate(frame, [0, 12], [0.85, 1], { extrapolateRight: "clamp" })
+    ? interpolate(frame, [0, 12], [0.88, 1], { extrapolateRight: "clamp" })
     : spring({
         frame: Math.max(0, frame - 16),
         fps,
         config: { damping: 17, stiffness: 140, mass: 0.85 },
       });
   const dividerWidth = isFirst
-    ? interpolate(frame, [0, 18], [90, 185], { extrapolateRight: "clamp" })
+    ? interpolate(frame, [0, 18], [110, 195], { extrapolateRight: "clamp" })
     : interpolate(
         spring({ frame: Math.max(0, frame - 14), fps, config: { damping: 18, stiffness: 120 } }),
         [0, 1],
-        [0, 130]
+        [0, 136]
       );
 
   const pulse = 0.55 + 0.45 * Math.sin((frame / fps) * Math.PI * 2.2);
@@ -190,18 +120,19 @@ const SceneView: React.FC<{
 
   const padX = isVertical ? 58 : 84;
   const accentGrad = `linear-gradient(90deg, ${theme.accent}, ${theme.accentSecondary})`;
-  const accentVertGrad = `linear-gradient(180deg, ${theme.accent}, ${theme.accentSecondary})`;
+  const isSplitCard = scene.kind === "card" && layoutVariant === "split_editorial";
+  const isTerminal = layoutVariant === "terminal_pulse";
 
   return (
     <AbsoluteFill
       style={{
         background: `linear-gradient(165deg, ${theme.bgTop}, ${theme.bgBottom})`,
-        opacity: sceneOpacity,
         overflow: "hidden",
+        ...transitionCss,
       }}
     >
-      {/* Layer 1: Animated AI-painted background image */}
-      {scene.mediaFile ? (
+      {/* Layer 1: Full-bleed animated AI background (split_editorial cards draw their own crisp top half) */}
+      {scene.mediaFile && !isSplitCard ? (
         <AbsoluteFill style={{ overflow: "hidden" }}>
           <Img
             src={staticFile(scene.mediaFile)}
@@ -210,225 +141,72 @@ const SceneView: React.FC<{
               height: "100%",
               objectFit: "cover",
               transform: `scale(${scale}) translateX(${panX}px)`,
-              filter: scene.kind === "card" ? undefined : "brightness(0.76) saturate(0.72)",
+              filter:
+                scene.kind === "outro"
+                  ? "brightness(0.68) saturate(0.75)"
+                  : scene.kind === "intro"
+                  ? "brightness(0.92) saturate(1.06)"
+                  : undefined,
             }}
           />
         </AbsoluteFill>
       ) : null}
 
-      {/* Layer 2: Cinematic broadcast scrim + subtle ambient glow */}
-      <AbsoluteFill
-        style={{
-          background:
-            scene.kind === "card"
-              ? `linear-gradient(180deg, rgba(8,13,24,0.62) 0%, rgba(8,13,24,0.22) 32%, rgba(8,13,24,0.74) 64%, rgba(8,13,24,0.95) 100%)`
-              : `linear-gradient(180deg, rgba(8,13,24,0.72) 0%, rgba(10,17,32,0.62) 48%, rgba(8,13,24,0.90) 100%)`,
-        }}
-      />
-      <div
-        style={{
-          position: "absolute",
-          top: -140,
-          right: -140,
-          width: 420,
-          height: 420,
-          borderRadius: "50%",
-          background: `radial-gradient(circle, ${theme.accentSecondary}1A 0%, transparent 70%)`,
-          transform: `translate(${Math.sin(frame / 25) * 14}px, ${Math.cos(frame / 30) * 10}px)`,
-        }}
-      />
+      {/* Layer 2: Cinematic scrim + optional terminal tech grid */}
+      {!isSplitCard ? (
+        <AbsoluteFill
+          style={{
+            background:
+              scene.kind === "card" && layoutVariant === "headline_kinetic"
+                ? "linear-gradient(180deg, rgba(6,10,20,0.58) 0%, rgba(6,10,20,0.16) 28%, rgba(6,10,20,0.68) 54%, rgba(6,10,20,0.96) 100%)"
+                : scene.kind === "card"
+                ? "linear-gradient(180deg, rgba(8,13,24,0.62) 0%, rgba(8,13,24,0.20) 32%, rgba(8,13,24,0.74) 64%, rgba(8,13,24,0.95) 100%)"
+                : scene.kind === "intro"
+                ? "linear-gradient(180deg, rgba(6,10,20,0.64) 0%, rgba(6,10,20,0.22) 34%, rgba(6,10,20,0.82) 66%, rgba(6,10,20,0.96) 100%)"
+                : "linear-gradient(180deg, rgba(8,13,24,0.72) 0%, rgba(10,17,32,0.62) 48%, rgba(8,13,24,0.92) 100%)",
+          }}
+        />
+      ) : null}
 
-      {/* Layer 3: Top Real-Time Story Progress Bar + Broadcast Header */}
-      <div
-        style={{
-          position: "absolute",
-          top: isVertical ? 54 : 28,
-          left: padX,
-          right: padX,
-          display: "flex",
-          flexDirection: "column",
-          gap: isVertical ? 24 : 18,
-        }}
-      >
-        <div style={{ display: "flex", gap: 10 }}>
-          {Array.from({ length: totalScenes }).map((_, i) => {
-            const fillPct =
-              i < sceneIdx ? 100 : i === sceneIdx ? Math.max(isFirst && frame === 0 ? 18 : 0, currentProgress * 100) : 0;
-            return (
-              <div
-                key={i}
-                style={{
-                  flex: 1,
-                  height: 7,
-                  borderRadius: 99,
-                  background: "rgba(255,255,255,0.24)",
-                  overflow: "hidden",
-                }}
-              >
-                <div
-                  style={{
-                    width: `${fillPct}%`,
-                    height: "100%",
-                    borderRadius: 99,
-                    background: accentGrad,
-                  }}
-                />
-              </div>
-            );
-          })}
-        </div>
-
-        {scene.kind === "card" ? (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-              {logoFile ? (
-                <Img
-                  src={staticFile(logoFile)}
-                  style={{
-                    width: isVertical ? 54 : 46,
-                    height: isVertical ? 54 : 46,
-                    borderRadius: 12,
-                    boxShadow: "0 6px 18px rgba(0,0,0,0.45)",
-                  }}
-                />
-              ) : null}
-              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                <span
-                  style={{
-                    width: 12,
-                    height: 12,
-                    borderRadius: "50%",
-                    background: theme.accent,
-                    opacity: pulse,
-                    boxShadow: `0 0 14px ${theme.accent}`,
-                  }}
-                />
-                <span
-                  style={{
-                    fontFamily: FONT_STACK,
-                    fontSize: isVertical ? 30 : 25,
-                    fontWeight: 800,
-                    letterSpacing: 1.4,
-                    color: theme.textPrimary,
-                    textShadow: "0 2px 10px rgba(0,0,0,0.6)",
-                  }}
-                >
-                  {brandName}
-                </span>
-              </div>
-            </div>
-
-            {dateLabel ? (
-              <div
-                style={{
-                  fontFamily: FONT_STACK,
-                  fontSize: isVertical ? 23 : 20,
-                  fontWeight: 700,
-                  color: theme.textPrimary,
-                  background: "rgba(11, 18, 32, 0.72)",
-                  border: "1px solid rgba(255,255,255,0.2)",
-                  padding: "9px 22px",
-                  borderRadius: 999,
-                }}
-              >
-                {dateLabel}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-
-      {/* Layer 4: Foreground Animated Motion Graphics by Scene Kind */}
-      {scene.kind === "intro" && (
+      {isTerminal ? (
+        <AbsoluteFill
+          style={{
+            backgroundImage: `linear-gradient(${theme.accent}12 1px, transparent 1px), linear-gradient(90deg, ${theme.accent}12 1px, transparent 1px)`,
+            backgroundSize: "48px 48px",
+            pointerEvents: "none",
+          }}
+        />
+      ) : (
         <div
           style={{
             position: "absolute",
-            inset: 0,
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: `0 ${padX}px`,
-            paddingBottom: isVertical ? 340 : 40,
-            textAlign: "center",
+            top: -140,
+            right: -140,
+            width: 420,
+            height: 420,
+            borderRadius: "50%",
+            background: `radial-gradient(circle, ${theme.accentSecondary}1A 0%, transparent 70%)`,
+            transform: `translate(${Math.sin(frame / 25) * 14}px, ${Math.cos(frame / 30) * 10}px)`,
+            pointerEvents: "none",
           }}
-        >
-          {logoFile ? (
-            <Img
-              src={staticFile(logoFile)}
-              style={{
-                width: isVertical ? 132 : 108,
-                height: isVertical ? 132 : 108,
-                borderRadius: 26,
-                boxShadow: "0 20px 50px rgba(0,0,0,0.5)",
-                marginBottom: 28,
-              }}
-            />
-          ) : null}
+        />
+      )}
 
-          {scene.badge ? (
-            <div
-              style={{
-                fontFamily: FONT_STACK,
-                fontSize: isVertical ? 25 : 21,
-                fontWeight: 700,
-                letterSpacing: 1.8,
-                color: theme.textPrimary,
-                background: "rgba(15, 23, 42, 0.78)",
-                border: `1.5px solid ${theme.accentSecondary}88`,
-                padding: "10px 28px",
-                borderRadius: 999,
-                marginBottom: 26,
-              }}
-            >
-              {scene.badge}
-            </div>
-          ) : null}
-
-          <div
-            style={{
-              fontFamily: FONT_STACK,
-              fontSize: isVertical ? 74 : 62,
-              fontWeight: 900,
-              color: theme.textPrimary,
-              lineHeight: 1.08,
-              textShadow: "0 6px 24px rgba(0,0,0,0.65)",
-            }}
-          >
-            {scene.title}
-          </div>
-
-          <div
-            style={{
-              width: dividerWidth,
-              height: 4,
-              borderRadius: 99,
-              background: theme.accent,
-              margin: "26px 0",
-            }}
-          />
-
-          <div
-            style={{
-              fontFamily: FONT_STACK,
-              fontSize: isVertical ? 38 : 30,
-              fontWeight: 700,
-              color: "#E2E8F0",
-              maxWidth: 820,
-              lineHeight: 1.35,
-              textShadow: "0 3px 14px rgba(0,0,0,0.75)",
-              opacity: bodySpring,
-            }}
-          >
-            {scene.body}
-          </div>
-        </div>
+      {/* Layer 4 (Cards & Intro & Outro): drawn BEFORE top bar so top bar always stays crisp above split panels */}
+      {scene.kind === "intro" && (
+        <IntroHookLayout
+          scene={scene}
+          brandName={brandName}
+          dateLabel={dateLabel}
+          logoFile={logoFile}
+          coverHook={coverHook}
+          layoutVariant={layoutVariant}
+          isVertical={isVertical}
+          padX={padX}
+          theme={theme}
+          dividerWidth={dividerWidth}
+          bodySpring={bodySpring}
+        />
       )}
 
       {scene.kind === "outro" && (
@@ -490,14 +268,14 @@ const SceneView: React.FC<{
 
           <div
             style={{
-              fontFamily: FONT_STACK,
-              fontSize: isVertical ? 29 : 24,
+              fontFamily: isTerminal ? MONO_STACK : FONT_STACK,
+              fontSize: isVertical ? 28 : 23,
               fontWeight: 700,
               color: theme.textPrimary,
               background: "rgba(15, 23, 42, 0.88)",
               border: `2px solid ${theme.accentSecondary}AA`,
               padding: "16px 38px",
-              borderRadius: 999,
+              borderRadius: isTerminal ? 12 : 999,
               boxShadow: "0 14px 36px rgba(0,0,0,0.45)",
               transform: `scale(${1 + 0.015 * Math.sin((frame / fps) * Math.PI * 1.6)})`,
             }}
@@ -508,126 +286,146 @@ const SceneView: React.FC<{
       )}
 
       {scene.kind === "card" && (
-        <div
-          style={{
-            position: "absolute",
-            left: padX,
-            right: isVertical ? 130 : padX,
-            bottom: isVertical ? 670 : 185,
-            transform: `translateY(${interpolate(cardSpring, [0, 1], [70, 0])}px) scale(${interpolate(cardSpring, [0, 1], [0.96, 1])})`,
-            opacity: cardSpring,
-          }}
-        >
+        <StoryCardLayout
+          scene={scene}
+          layoutVariant={layoutVariant}
+          storyCounterPrefix={storyCounterPrefix}
+          isVertical={isVertical}
+          padX={padX}
+          theme={theme}
+          cardSpring={cardSpring}
+          badgeSpring={badgeSpring}
+          titleSpring={titleSpring}
+          bodySpring={bodySpring}
+          dividerWidth={dividerWidth}
+          frame={frame}
+          fps={fps}
+          scale={scale}
+          panX={panX}
+        />
+      )}
+
+      {/* Layer 3: Top Real-Time Story Progress Bar + Compact Broadcast Header */}
+      <div
+        style={{
+          position: "absolute",
+          top: isVertical ? 54 : 28,
+          left: padX,
+          right: padX,
+          display: "flex",
+          flexDirection: "column",
+          gap: isVertical ? 22 : 16,
+          pointerEvents: "none",
+        }}
+      >
+        <div style={{ display: "flex", gap: 10 }}>
+          {Array.from({ length: totalScenes }).map((_, i) => {
+            const fillPct =
+              i < sceneIdx
+                ? 100
+                : i === sceneIdx
+                ? Math.max(isFirst && frame === 0 ? 18 : 0, currentProgress * 100)
+                : 0;
+            return (
+              <div
+                key={i}
+                style={{
+                  flex: 1,
+                  height: 7,
+                  borderRadius: 99,
+                  background: "rgba(255,255,255,0.24)",
+                  overflow: "hidden",
+                }}
+              >
+                <div
+                  style={{
+                    width: `${fillPct}%`,
+                    height: "100%",
+                    borderRadius: 99,
+                    background: accentGrad,
+                  }}
+                />
+              </div>
+            );
+          })}
+        </div>
+
+        {scene.kind === "card" ? (
           <div
             style={{
-              position: "relative",
-              background: "linear-gradient(160deg, rgba(14, 22, 42, 0.88), rgba(8, 13, 25, 0.91))",
-              border: "1px solid rgba(255, 255, 255, 0.18)",
-              borderRadius: 34,
-              padding: isVertical ? "40px 40px 38px 50px" : "34px 40px 32px 48px",
-              boxShadow: "0 20px 50px rgba(0, 0, 0, 0.55)",
-              overflow: "hidden",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
             }}
           >
-            <div
-              style={{
-                position: "absolute",
-                left: 0,
-                top: 26,
-                bottom: 26,
-                width: 11,
-                borderRadius: "0 8px 8px 0",
-                background: accentVertGrad,
-                transformOrigin: "top center",
-                transform: `scaleY(${badgeSpring})`,
-              }}
-            />
-
-            {scene.badge ? (
-              <div
-                style={{
-                  display: "inline-block",
-                  fontFamily: FONT_STACK,
-                  fontSize: isVertical ? 24 : 20,
-                  fontWeight: 800,
-                  letterSpacing: 1.3,
-                  color: "#FFFFFF",
-                  background: accentGrad,
-                  padding: "9px 24px",
-                  borderRadius: 999,
-                  marginBottom: 22,
-                  transform: `translateX(${interpolate(badgeSpring, [0, 1], [-20, 0])}px)`,
-                  opacity: badgeSpring,
-                }}
-              >
-                {scene.badge}
+            <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+              {logoFile ? (
+                <Img
+                  src={staticFile(logoFile)}
+                  style={{
+                    width: isVertical ? 52 : 44,
+                    height: isVertical ? 52 : 44,
+                    borderRadius: 12,
+                    boxShadow: "0 6px 18px rgba(0,0,0,0.45)",
+                  }}
+                />
+              ) : null}
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <span
+                  style={{
+                    width: 12,
+                    height: 12,
+                    borderRadius: "50%",
+                    background: theme.accent,
+                    opacity: pulse,
+                    boxShadow: `0 0 14px ${theme.accent}`,
+                  }}
+                />
+                <span
+                  style={{
+                    fontFamily: isTerminal ? MONO_STACK : FONT_STACK,
+                    fontSize: isVertical ? 29 : 24,
+                    fontWeight: 800,
+                    letterSpacing: 1.4,
+                    color: theme.textPrimary,
+                    textShadow: "0 2px 10px rgba(0,0,0,0.75)",
+                  }}
+                >
+                  {brandName}
+                </span>
               </div>
-            ) : null}
-
-            <div
-              style={{
-                fontFamily: FONT_STACK,
-                fontSize: isVertical ? 50 : 42,
-                fontWeight: 900,
-                lineHeight: 1.18,
-                color: theme.textPrimary,
-                textShadow: "0 3px 12px rgba(0,0,0,0.45)",
-                transform: `translateY(${interpolate(titleSpring, [0, 1], [20, 0])}px)`,
-                opacity: titleSpring,
-              }}
-            >
-              {scene.title}
             </div>
 
-            <div
-              style={{
-                width: dividerWidth,
-                height: 5,
-                borderRadius: 99,
-                background: `linear-gradient(90deg, ${theme.accentSecondary}, transparent)`,
-                margin: "20px 0",
-              }}
-            />
-
-            <div
-              style={{
-                fontFamily: FONT_STACK,
-                fontSize: isVertical ? 33 : 27,
-                fontWeight: 500,
-                lineHeight: 1.42,
-                color: theme.textSecondary,
-                transform: `translateY(${interpolate(bodySpring, [0, 1], [14, 0])}px)`,
-                opacity: bodySpring,
-              }}
-            >
-              {scene.body}
-            </div>
-
-            {scene.source ? (
+            {dateLabel ? (
               <div
                 style={{
-                  marginTop: 22,
-                  fontFamily: FONT_STACK,
-                  fontSize: isVertical ? 23 : 20,
+                  fontFamily: isTerminal ? MONO_STACK : FONT_STACK,
+                  fontSize: isVertical ? 22 : 19,
                   fontWeight: 700,
-                  color: theme.accentSecondary,
-                  opacity: bodySpring,
+                  color: theme.textPrimary,
+                  background: "rgba(11, 18, 32, 0.74)",
+                  border: "1px solid rgba(255,255,255,0.22)",
+                  padding: "8px 20px",
+                  borderRadius: isTerminal ? 10 : 999,
                 }}
               >
-                {scene.source}
+                {dateLabel}
               </div>
             ) : null}
           </div>
-        </div>
-      )}
+        ) : null}
+      </div>
 
-      {/* Layer 5: Optional word-by-word karaoke subtitles in platform-safe zone */}
+      {/* Layer 5: Word-by-word karaoke subtitles in platform-safe zone */}
       {showSubtitles ? (
         <KaraokeSubtitles
           chunks={scene.subtitles}
           fps={fps}
           accentColor={theme.accent}
+          accentSecondary={theme.accentSecondary}
           isVertical={isVertical}
+          styleVariant={subtitleStyle}
+          layoutVariant={layoutVariant}
         />
       ) : null}
 
@@ -639,6 +437,13 @@ const SceneView: React.FC<{
 
 export const HessenReel: React.FC<ReelProps> = (props) => {
   const showSubs = props.showSubtitles !== false;
+  const layoutVariant: LayoutVariant = props.layoutVariant ?? "broadcast_card";
+  const subtitleStyle: SubtitleStyle = props.subtitleStyle ?? "pill";
+  const transitionStyle: TransitionStyle = props.transitionStyle ?? "crossfade";
+  const storyCounterPrefix = props.storyCounterPrefix ?? "STORY";
+  const firstStory = props.scenes.find((s) => s.kind === "card");
+  const coverHook = props.coverHook || firstStory?.title || props.brandName;
+
   const totalFrames = Math.max(
     1,
     props.scenes.reduce((acc, s) => acc + Math.max(s.durationFrames, 1), 0)
@@ -647,7 +452,10 @@ export const HessenReel: React.FC<ReelProps> = (props) => {
   const fadeInFrames = Math.round(props.fps * 1.0);
   const fadeOutFrames = Math.round(props.fps * 1.8);
 
+  const totalCardCount = props.scenes.filter((s) => s.kind === "card").length;
+  let cardCounter = 0;
   let cursor = 0;
+
   return (
     <AbsoluteFill style={{ backgroundColor: props.theme.bgTop }}>
       {props.musicFile ? (
@@ -672,6 +480,14 @@ export const HessenReel: React.FC<ReelProps> = (props) => {
       {props.scenes.map((scene, idx) => {
         const from = cursor;
         cursor += scene.durationFrames;
+        const enrichedScene: RemotionScene =
+          scene.kind === "card"
+            ? {
+                ...scene,
+                storyIndex: scene.storyIndex ?? ++cardCounter,
+                totalStories: scene.totalStories ?? totalCardCount,
+              }
+            : scene;
         return (
           <Sequence
             key={idx}
@@ -680,13 +496,18 @@ export const HessenReel: React.FC<ReelProps> = (props) => {
             name={`${idx + 1}-${scene.kind}`}
           >
             <SceneView
-              scene={scene}
+              scene={enrichedScene}
               sceneIdx={idx}
               totalScenes={props.scenes.length}
               brandName={props.brandName}
               dateLabel={props.dateLabel}
               website={props.website}
               logoFile={props.logoFile}
+              coverHook={coverHook}
+              layoutVariant={layoutVariant}
+              subtitleStyle={subtitleStyle}
+              transitionStyle={transitionStyle}
+              storyCounterPrefix={storyCounterPrefix}
               showSubtitles={showSubs}
               theme={props.theme}
             />
@@ -697,11 +518,14 @@ export const HessenReel: React.FC<ReelProps> = (props) => {
   );
 };
 
-/** High-CTR standalone Thumbnail / Cover still composition */
+/** High-CTR standalone Thumbnail / Cover still composition matched to layoutVariant */
 export const ReelCover: React.FC<ReelProps> = (props) => {
   const { width, height } = useVideoConfig();
   const isVertical = height > width;
   const theme = props.theme;
+  const layoutVariant: LayoutVariant = props.layoutVariant ?? "broadcast_card";
+  const isTerminal = layoutVariant === "terminal_pulse";
+  const isSplit = layoutVariant === "split_editorial";
   const accentGrad = `linear-gradient(90deg, ${theme.accent}, ${theme.accentSecondary})`;
   const introScene = props.scenes[0];
   const firstStory = props.scenes.find((s) => s.kind === "card") || introScene;
@@ -712,7 +536,7 @@ export const ReelCover: React.FC<ReelProps> = (props) => {
   return (
     <AbsoluteFill style={{ background: `linear-gradient(165deg, ${theme.bgTop}, ${theme.bgBottom})` }}>
       {bgFile ? (
-        <AbsoluteFill>
+        <AbsoluteFill style={isSplit ? { bottom: isVertical ? 760 : 320 } : undefined}>
           <Img
             src={staticFile(bgFile)}
             style={{ width: "100%", height: "100%", objectFit: "cover", transform: "scale(1.06)" }}
@@ -722,10 +546,20 @@ export const ReelCover: React.FC<ReelProps> = (props) => {
 
       <AbsoluteFill
         style={{
-          background:
-            "linear-gradient(180deg, rgba(6,10,20,0.58) 0%, rgba(6,10,20,0.45) 38%, rgba(6,10,20,0.92) 78%, rgba(6,10,20,0.97) 100%)",
+          background: isSplit
+            ? "linear-gradient(180deg, rgba(6,10,20,0.58) 0%, rgba(6,10,20,0.14) 36%, rgba(6,10,20,0.92) 60%, rgba(6,10,20,1) 66%)"
+            : "linear-gradient(180deg, rgba(6,10,20,0.58) 0%, rgba(6,10,20,0.40) 36%, rgba(6,10,20,0.92) 78%, rgba(6,10,20,0.97) 100%)",
         }}
       />
+
+      {isTerminal ? (
+        <AbsoluteFill
+          style={{
+            backgroundImage: `linear-gradient(${theme.accent}18 1px, transparent 1px), linear-gradient(90deg, ${theme.accent}18 1px, transparent 1px)`,
+            backgroundSize: "48px 48px",
+          }}
+        />
+      ) : null}
 
       {/* Top brand bar */}
       <div
@@ -748,7 +582,7 @@ export const ReelCover: React.FC<ReelProps> = (props) => {
           ) : null}
           <span
             style={{
-              fontFamily: FONT_STACK,
+              fontFamily: isTerminal ? MONO_STACK : FONT_STACK,
               fontSize: isVertical ? 34 : 30,
               fontWeight: 900,
               letterSpacing: 1.5,
@@ -762,13 +596,13 @@ export const ReelCover: React.FC<ReelProps> = (props) => {
         {props.dateLabel ? (
           <div
             style={{
-              fontFamily: FONT_STACK,
+              fontFamily: isTerminal ? MONO_STACK : FONT_STACK,
               fontSize: 26,
               fontWeight: 800,
               color: "#FFFFFF",
               background: accentGrad,
               padding: "10px 26px",
-              borderRadius: 999,
+              borderRadius: isTerminal ? 10 : 999,
             }}
           >
             {props.dateLabel}
@@ -782,24 +616,29 @@ export const ReelCover: React.FC<ReelProps> = (props) => {
           position: "absolute",
           left: padX,
           right: padX,
-          bottom: isVertical ? 320 : 120,
+          bottom: isVertical ? 300 : 110,
           display: "flex",
           flexDirection: "column",
-          gap: 28,
+          gap: 26,
+          background: isTerminal ? "rgba(5, 10, 20, 0.86)" : "transparent",
+          border: isTerminal ? `2px solid ${theme.accent}AA` : "none",
+          borderLeft: isSplit ? `10px solid ${theme.accent}` : undefined,
+          borderRadius: isTerminal ? 20 : 0,
+          padding: isTerminal ? "36px 40px" : isSplit ? "0 0 0 28px" : 0,
         }}
       >
         {firstStory?.badge ? (
           <div
             style={{
               alignSelf: "flex-start",
-              fontFamily: FONT_STACK,
+              fontFamily: isTerminal ? MONO_STACK : FONT_STACK,
               fontSize: isVertical ? 30 : 26,
               fontWeight: 900,
               letterSpacing: 1.5,
               color: "#FFFFFF",
               background: accentGrad,
               padding: "12px 30px",
-              borderRadius: 999,
+              borderRadius: isTerminal ? 10 : 999,
               boxShadow: `0 12px 34px ${theme.accent}66`,
             }}
           >
@@ -810,9 +649,9 @@ export const ReelCover: React.FC<ReelProps> = (props) => {
         <div
           style={{
             fontFamily: FONT_STACK,
-            fontSize: isVertical ? 82 : 70,
+            fontSize: isVertical ? 80 : 68,
             fontWeight: 900,
-            lineHeight: 1.1,
+            lineHeight: 1.08,
             color: "#FFFFFF",
             textShadow: "0 8px 30px rgba(0,0,0,0.85)",
           }}

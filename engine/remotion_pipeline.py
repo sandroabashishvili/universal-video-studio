@@ -23,6 +23,7 @@ from engine.image_gen import DEFAULT_IMAGE_STEPS, generate_images_batch
 from engine.schema import DEFAULT_OUTPUT_ROOT, FORMAT_DIMENSIONS, STUDIO_ROOT, load_preset
 from engine.scriptwriter import detect_language_from_items, rewrite_news_to_script
 from engine.tts_local import default_piper_voice_for_lang, synthesize_local_piper
+from engine.visual_style import resolve_daily_visual_recipe
 
 REMOTION_DIR = STUDIO_ROOT / "remotion"
 
@@ -185,6 +186,11 @@ def _build_remotion_scenes(
         (stories_by_idx.get(1, {}).get("headline") or (selected[0].get("title") if selected else "") or "").strip()
     )
     intro_body = first_story_headline if (domain_style == "crypto" and first_story_headline) else locale["intro_sub"]
+    intro_media = (
+        f"{run_id}/scene_01_story.png"
+        if (stage_dir / "scene_01_story.png").exists()
+        else f"{run_id}/scene_00_intro.png"
+    )
     scenes.append(
         {
             "kind": "intro",
@@ -192,7 +198,7 @@ def _build_remotion_scenes(
             "title": preset.get("name") or preset.get("brand_name") or resolved_preset,
             "body": intro_body,
             "source": "",
-            "mediaFile": f"{run_id}/scene_00_intro.png",
+            "mediaFile": intro_media,
             "audioFile": f"{run_id}/audio_00.wav",
             "durationFrames": math.ceil(intro_dur * fps),
             "zoomDirection": "in",
@@ -396,6 +402,12 @@ def run_animated_from_json(
     )
     first_card = next((s for s in remotion_scenes if s.get("kind") == "card"), None)
     cover_hook = (first_card.get("title") or "").strip() if first_card else ""
+    visual = resolve_daily_visual_recipe(domain_style, dt, preset["theme"])
+    print(
+        f"[visual] Layout={visual['layoutVariant']} | Subtitles={visual['subtitleStyle']} | "
+        f"Transition={visual['transitionStyle']} | Accent={visual['theme']['accent']}",
+        flush=True,
+    )
 
     props = {
         "brandName": preset.get("brand_name", resolved_preset.upper()),
@@ -403,21 +415,17 @@ def run_animated_from_json(
         "website": preset.get("website", ""),
         "logoFile": logo_rel,
         "coverHook": cover_hook,
+        "layoutVariant": visual["layoutVariant"],
+        "subtitleStyle": visual["subtitleStyle"],
+        "transitionStyle": visual["transitionStyle"],
+        "storyCounterPrefix": visual["storyCounterPrefix"],
         "musicFile": music_rel,
         "musicVolume": music_vol,
         "showSubtitles": show_subtitles,
         "fps": fps,
         "width": width,
         "height": height,
-        "theme": {
-            "bgTop": preset["theme"]["bg_top"],
-            "bgBottom": preset["theme"]["bg_bottom"],
-            "accent": preset["theme"]["accent"],
-            "accentSecondary": preset["theme"]["accent_secondary"],
-            "cardBg": preset["theme"]["card_bg"],
-            "textPrimary": preset["theme"]["text_primary"],
-            "textSecondary": preset["theme"]["text_secondary"],
-        },
+        "theme": visual["theme"],
         "scenes": remotion_scenes,
     }
 
