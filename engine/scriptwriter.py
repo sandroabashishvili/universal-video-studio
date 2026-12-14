@@ -176,10 +176,13 @@ def _find_ungrounded_numbers(source_item: dict[str, Any], story: dict[str, Any],
 
 
 def _has_people_or_text_wall(prompt: str) -> bool:
-    """Detect close-up faces/hands or text-heavy chart/board terms that degrade SD 1.5 realism."""
+    """Detect human figures, faces, crowds, or text-heavy chart/board terms that degrade SD 1.5 realism."""
     return bool(
         re.search(
-            r"\b(?:close[- ]?up\s+(?:portrait|face|faces|hands?)|portrait\s+of|smiling\s+at\s+camera|"
+            r"\b(?:people|person|persons|humans?|men|women|man|woman|child|children|kids?|seniors?|"
+            r"pedestrians?|commuters?|visitors?|crowds?|passengers?|workers?|employees?|staff|officers?|"
+            r"policemen|policewomen|police\s+officer|paramedics?|doctors?|nurses?|students?|teachers?|"
+            r"players?|athletes?|dancers?|politicians?|officials?|mayor|couple|family|portrait|faces?|hands?|"
             r"charts?|graphs?|spreadsheets?|ledgers?|tickers?|data\s+sheets?|data\s+boards?|screens?\s+showing)\b",
             prompt,
             flags=re.IGNORECASE,
@@ -197,28 +200,28 @@ def _direct_visual_scenes(
     if domain_style == "crypto":
         style_note = (
             "Lively, high-contrast editorial financial & tech photography strictly depicting each story's "
-            "real subject: gleaming physical golden Bitcoin coins, warm-lit hardware wallets, gold bars, "
-            "vibrant financial district streets with evening traffic and distant pedestrians in motion, "
-            "modern exchanges, institutional chambers, or glowing server corridors. Mix macro still-life, "
+            "real subject with ZERO people: gleaming physical golden Bitcoin coins, warm-lit hardware wallets, "
+            "gold bars, vibrant empty financial district streets at twilight with traffic light trails, "
+            "grand institutional architecture, or glowing server corridors. Mix macro still-life, "
             "dramatic dusk skylines, and warm interior scenes — NEVER repeat sterile gray office buildings."
         )
     elif domain_style == "hessen_jobs":
         style_note = (
-            "Warm, authentic German workplace documentary photography matching each exact profession: "
-            "engineers inspecting a bridge or construction site from behind, paramedics beside a red rescue "
-            "vehicle, gardeners tending a sunlit park, specialists working at bright offices in over-the-shoulder "
-            "or medium-wide distance, modern laboratories, libraries, or workshops — vivid, human, and inviting."
+            "Warm, authentic German workplace & architectural photography matching each exact profession with "
+            "ZERO people: sunlit empty municipal office desk with laptop and blueprints, modern hospital "
+            "examination room or parked red German ambulance, lush sunlit city park with neatly trimmed paths, "
+            "clean technical workshop with tools and hard hat, bright university library atrium, or museum gallery."
         )
     else:
         style_note = (
-            "Lively German photojournalism in Hesse matching each story's exact subject: bustling "
-            "cobblestone squares and festive markets with candid pedestrians at medium-wide distance, "
-            "trams and trains in motion, modern German vehicles on clean roads or assembly lines (no logos), "
-            "sunlit parks, cultural venues, historic landmarks, or emergency vehicles — rich variety of "
-            "framing, lighting, and color."
+            "Lively German editorial photojournalism in Hesse matching each story's exact subject with ZERO "
+            "people: empty historic cobblestone squares and glowing market stalls, red/yellow trams and S-Bahn "
+            "trains at lit stations, modern vehicles on wet streets with subtle blue emergency light reflections "
+            "(no logos or readable plates), sunlit parks, wildlife/birds/nature, empty sports halls with ball and "
+            "goal net, modern university lecture halls, or municipal buildings — rich variety of framing and light."
         )
     example_visuals = ",\n".join(
-        f'    {{"index": {i + 1}, "image_prompt": "Detailed 16-24 word ENGLISH candid editorial photo description for story {i + 1} (varied framing, rich lighting, no close-up faces, no text, no German)"}}'
+        f'    {{"index": {i + 1}, "image_prompt": "Detailed 16-24 word ENGLISH editorial photo description for story {i + 1} (architecture/objects/vehicles/nature ONLY, zero people, no text, no German)"}}'
         for i in range(len(compact_items))
     )
     director_prompt = f"""You are a senior magazine Photo Editor designing vivid, varied ENGLISH photo prompts for Stable Diffusion (which ONLY understands English).
@@ -229,9 +232,9 @@ STRICT RULES:
 1. EXACT COUNT: Return EXACTLY {len(compact_items)} items in "visuals" (index 1 through {len(compact_items)}).
 2. ENGLISH ONLY: Translate EVERY German term into plain English. NEVER copy raw German words, gender asterisks (*in), or umlauts (ä/ö/ü/ß) into "image_prompt".
 3. STRICT SUBJECT MATCH: Base every prompt strictly on THAT specific item's title, topic, and summary (concrete foreground subject, authentic setting, natural or golden-hour/evening lighting, 35mm lens — 16 to 24 English words).
-4. NATURAL HUMAN LIFE (NO CLOSE-UP FACES): You MAY include candid pedestrians, commuters, visitors, or workers seen from behind, in silhouette, or at medium/wide distance in natural motion so scenes feel alive! NEVER request close-up portraits, faces looking at camera, or close-up hands.
-5. NO TEXT WALLS OR CHARTS: NEVER describe spreadsheets, stock tickers, data tables, graphs, newspapers, documents, engraved text on coins/bars, or screens displaying readable numbers/text. For crypto/Bitcoin stories, gleaming unengraved gold bullion, sleek hardware devices on warm wood/desk, sunlit/dusk cityscapes, and atmospheric tech scenes are encouraged!
-6. HIGH VISUAL VARIETY & BALANCED LIGHTING (ANTI-MONOTONY): Every item MUST use a distinctly different subject, framing (macro close-up object, wide street life, golden-hour dusk, bright interior, nature/transport), and color palette. Ensure rich, well-lit visibility — NEVER generate pitch-black minimal frames or two generic glass office buildings in the same batch.
+4. STRICTLY ZERO PEOPLE / FACES / CROWDS: NEVER include people, pedestrians, commuters, crowds, police officers, players, dancers, students, politicians, couples, faces, or hands (SD 1.5 distorts faces and limbs). Instead depict the authentic EMPTY setting, architecture, vehicles, equipment, objects, interiors, parks, nature, or animals/birds! (e.g., for sports -> sunlit wooden gym with handball and goal net; for police/crime -> wet German city street at blue hour with subtle blue emergency light reflections; for university -> sunlit modern campus courtyard or lecture hall desk with books; for politics -> historic German town hall facade or oak council chamber).
+5. NO TEXT WALLS OR CHARTS: NEVER describe spreadsheets, stock tickers, data tables, graphs, newspapers, documents, engraved text on coins/bars, readable license plates, uniform lettering, or screens displaying readable numbers/text.
+6. HIGH VISUAL VARIETY & BALANCED LIGHTING (ANTI-MONOTONY): Every item MUST use a distinctly different subject, framing (macro close-up object, wide architectural vista, golden-hour dusk, bright interior, nature/transport), and color palette. Ensure rich, well-lit visibility — NEVER generate pitch-black minimal frames or two generic glass office buildings in the same batch.
 7. PHOTOGRAPHY STYLE: {style_note}
 8. LEGAL & BRAND SAFETY:
    - NEVER include corporate brand logos (VW, Mercedes, DB, Binance, Coinbase logos), readable signs, watermarks, or graphic violence. (Physical Bitcoin coin symbol is public domain and allowed.)
@@ -297,7 +300,10 @@ ITEMS:
             if attempt == 2 and out:
                 for k in sorted(out):
                     if _has_people_or_text_wall(out[k]):
-                        out[k] = f"{out[k]}, wide candid documentary framing, no close-up faces and no readable screens"
+                        out[k] = (
+                            "Quiet sunlit German architectural landmark and historic city street in Hesse, "
+                            "empty stone plaza, natural editorial daylight, 35mm architectural photograph"
+                        )
                     print(f"[art_director] Scene {k} (final): {out[k]}", flush=True)
                 return out
         return {}

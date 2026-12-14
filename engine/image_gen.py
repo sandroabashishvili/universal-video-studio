@@ -15,7 +15,9 @@ DEFAULT_IMAGE_STEPS = 26
 DEFAULT_GUIDANCE_SCALE = 6.0
 
 DEFAULT_NEGATIVE_PROMPT = (
-    "(close-up face, deformed face, deformed eyes, deformed iris, deformed pupils, mutated hands, extra fingers, extra limbs, distorted body), "
+    "(person:1.4), (people:1.4), (human:1.4), (man:1.3), (woman:1.3), (child:1.3), (crowd:1.4), (pedestrian:1.3), "
+    "(face:1.4), (portrait:1.4), (hands:1.3), (fingers:1.3), (limbs:1.3), (officer:1.3), (police uniform:1.3), "
+    "(close-up face, deformed face, deformed eyes, mutated hands, extra fingers, extra limbs, distorted body), "
     "(semi-realistic, cgi, 3d, render, sketch, cartoon, drawing, anime), "
     "text, letters, numbers, words, destination sign, route board, display text, chart, graph, spreadsheet, table, ticker, newspaper, watermark, brand logo, trademark, "
     "blurry, low quality, deformed, distorted, ugly, signature, border, frame, futuristic sci-fi, nsfw"
