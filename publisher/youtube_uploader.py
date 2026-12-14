@@ -37,6 +37,52 @@ CHANNEL_PROFILES: dict[str, dict[str, Any]] = {
 }
 
 
+def _align_title_with_shorts_midpoint(caption_path: Path, title: str, description: str) -> str:
+    """YouTube Shorts ignores API custom thumbnails and picks a ~50% midpoint frame (Story #2 in a 3-story clip).
+
+    When a sibling *_props.json has 3+ story cards, align the YouTube title with the middle card so the
+    title and YouTube's auto-selected Shorts thumbnail always match.
+    """
+    if not caption_path.name.endswith("_caption.txt"):
+        return title
+    props_path = caption_path.with_name(caption_path.name.replace("_caption.txt", "_props.json"))
+    if not props_path.exists():
+        return title
+    try:
+        props = json.loads(props_path.read_text(encoding="utf-8"))
+    except Exception:
+        return title
+    cards = [s for s in props.get("scenes", []) if isinstance(s, dict) and s.get("kind") == "card"]
+    if len(cards) < 3:
+        return title
+
+    mid = cards[len(cards) // 2]
+    mid_title = re.sub(r"\s+", " ", str(mid.get("title") or "")).strip()
+    if not mid_title:
+        return title
+
+    # Clean stray space before German gender colons/stars
+    mid_title = re.sub(r"\s+([:*_](?:in|innen|r)\b)", r"\1", mid_title, flags=re.IGNORECASE)
+    badge = str(mid.get("badge") or "")
+    low_name = caption_path.name.lower()
+    if "hessen_jobs" in low_name or "STELLENANGEBOT" in badge.upper():
+        cleaned = re.sub(r"\s*\((?:m/w/d|w/m/d|d/m/w|m/w/x|w/m/x|d/w/m)\)", "", mid_title, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\s+", " ", cleaned).strip(" ,;:-")
+        if len(cleaned) > 48:
+            cleaned = cleaned[:48].rsplit(" ", 1)[0].rstrip(" ,;:-/")
+        raw_city = badge.split("·")[0].strip()
+        city = "Gießen" if raw_city.upper() == "GIESSEN" else raw_city.title()
+        extra = len(cards) - 1
+        if cleaned and city:
+            return f"{cleaned} ({city}) + {extra} Jobs in Hessen"
+        return f"{cleaned or mid_title} — Jobs in Hessen"
+    if "smartsignalhub" in low_name or "crypto" in low_name or "#Bitcoin" in description:
+        return f"{mid_title} — What Traders Are Watching"
+    if "hessen" in low_name:
+        return f"{mid_title} — Hessen Aktuell"
+    return mid_title
+
+
 def parse_caption_file(caption_path: Path, fallback_title: str = "Daily Update") -> dict[str, Any]:
     """Parse generated *_caption.txt into YouTube title (<=100 chars), description, and tags."""
     if not caption_path.exists():
@@ -48,6 +94,7 @@ def parse_caption_file(caption_path: Path, fallback_title: str = "Daily Update")
 
     title = re.sub(r"\s+", " ", title_match.group(1)).strip() if title_match else fallback_title
     description = desc_match.group(1).strip() if desc_match else raw
+    title = _align_title_with_shorts_midpoint(caption_path, title, description)
     is_german = bool(re.search(r"^(?:TITEL|BESCHREIBUNG):", raw, flags=re.MULTILINE)) or "Hinweis:" in description
     profile_cta = "Link im Kanalprofil" if is_german else "Link in channel profile"
     # YouTube Shorts disables clickable URLs inside descriptions; point viewers to clickable channel profile links

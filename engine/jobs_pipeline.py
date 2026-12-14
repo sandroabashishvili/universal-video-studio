@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import shutil
 import time
 from datetime import datetime
@@ -71,7 +72,8 @@ def _build_job_scenes(
 
     for i, job in enumerate(selected, start=1):
         location = (job.get("location") or "Hessen").strip()
-        title_display = (job.get("title") or "Stellenangebot").strip()
+        raw_title = (job.get("title") or "Stellenangebot").strip()
+        title_display = re.sub(r"\s+([:*_](?:in|innen|r)\b)", r"\1", raw_title, flags=re.IGNORECASE)
         employer = (job.get("employer") or "Öffentlicher Dienst").strip()
         dept = (job.get("department") or "").strip()
         pay = (job.get("pay_grade") or "").strip()

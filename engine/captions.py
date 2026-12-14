@@ -97,9 +97,15 @@ def _write_master_srt(remotion_scenes: list[dict], fps: int, out_srt: Path) -> P
     return write_srt_file(cues, out_srt)
 
 
+def _clean_german_gender_spacing(text: str) -> str:
+    """Fix stray spaces before German gender colons/stars (e.g. 'Teamleiter :innen' -> 'Teamleiter:innen')."""
+    return re.sub(r"\s+([:*_](?:in|innen|r)\b)", r"\1", text or "", flags=re.IGNORECASE)
+
+
 def _short_job_hook(raw_title: str, max_len: int = 48) -> str:
     """Clean gender tag suffixes and trim a German job title to a crisp, high-CTR hook."""
-    cleaned = re.sub(r"\s*\((?:m/w/d|w/m/d|d/m/w|m/w/x|w/m/x|d/w/m)\)", "", raw_title or "", flags=re.IGNORECASE)
+    cleaned = _clean_german_gender_spacing(raw_title or "")
+    cleaned = re.sub(r"\s*\((?:m/w/d|w/m/d|d/m/w|m/w/x|w/m/x|d/w/m)\)", "", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r"\s+", " ", cleaned).strip(" ,;:-")
     if len(cleaned) <= max_len:
         return cleaned

@@ -369,6 +369,37 @@ class VideoStudioUnitTests(unittest.TestCase):
             self.assertNotIn("sandro-abashishvili.de", parsed["description"])
             self.assertIn("(http://creativecommons.org/licenses/by/4.0/)", parsed["description"])
 
+    def test_youtube_title_aligns_with_midpoint_card_and_fixes_gender_spacing(self) -> None:
+        from engine.captions import _short_job_hook
+        from publisher.youtube_uploader import parse_caption_file
+
+        self.assertEqual(_short_job_hook("Teamleiter :innen Schulhausverwaltung (w/m/d)"), "Teamleiter:innen Schulhausverwaltung")
+        self.assertEqual(_short_job_hook("Gartenarbeiter :in (m/w/d)"), "Gartenarbeiter:in")
+
+        with tempfile.TemporaryDirectory() as td:
+            cap = Path(td) / "smartsignalhub_2026-12-14_en_9x16_caption.txt"
+            props = Path(td) / "smartsignalhub_2026-12-14_en_9x16_props.json"
+            cap.write_text(
+                "TITLE:\nStory One — What Traders Are Watching\n\nDESCRIPTION:\nKey stories\n#Bitcoin #Shorts\n",
+                encoding="utf-8",
+            )
+            props.write_text(
+                json.dumps(
+                    {
+                        "scenes": [
+                            {"kind": "intro", "title": "Intro"},
+                            {"kind": "card", "title": "Story One"},
+                            {"kind": "card", "title": "XRP Faces $32 Million Sell-Off"},
+                            {"kind": "card", "title": "Story Three"},
+                            {"kind": "outro", "title": "Outro"},
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            parsed = parse_caption_file(cap)
+            self.assertEqual(parsed["title"], "XRP Faces $32 Million Sell-Off — What Traders Are Watching #Shorts")
+
 
 if __name__ == "__main__":
     unittest.main()

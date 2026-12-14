@@ -216,7 +216,10 @@ def _build_remotion_scenes(
             badge = (st.get("badge") or default_badge).strip().upper()[:36]
 
         headline = (st.get("headline") or item.get("title") or "").strip()
-        card_summary = _truncate_sentences(st.get("card_summary") or item.get("summary") or "", max_chars=175)
+        raw_card_summary = (st.get("card_summary") or "").strip()
+        if len(raw_card_summary) < 18 or raw_card_summary in {"-", "—", "–", "...", "N/A"}:
+            raw_card_summary = (item.get("summary") or st.get("voiceover") or "").strip()
+        card_summary = _truncate_sentences(raw_card_summary, max_chars=175)
         vo = (st.get("voiceover") or f"{headline}. {card_summary}").strip()
         source_name = (item.get("source_name") or item.get("source") or "Verified Feed").strip()
 
