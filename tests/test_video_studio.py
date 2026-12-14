@@ -351,6 +351,24 @@ class VideoStudioUnitTests(unittest.TestCase):
         self.assertEqual(jobs_d1["storyCounterPrefix"], "JOB")
         self.assertEqual(crypto_d1["storyCounterPrefix"], "SIGNAL")
 
+    def test_youtube_caption_preserves_cc_license_url(self) -> None:
+        from publisher.youtube_uploader import parse_caption_file
+
+        with tempfile.TemporaryDirectory() as td:
+            cap = Path(td) / "crypto_caption.txt"
+            cap.write_text(
+                "TITLE:\nBTC Update\n\nDESCRIPTION:\n"
+                "Full details: https://sandro-abashishvili.de/Bitcoin-Live-Signals\n\n"
+                'Music: "Avant Jazz" by Kevin MacLeod (incompetech.com) — '
+                "Licensed under Creative Commons: By Attribution 4.0 "
+                "(http://creativecommons.org/licenses/by/4.0/)\n\n#Bitcoin #Shorts\n",
+                encoding="utf-8",
+            )
+            parsed = parse_caption_file(cap)
+            self.assertIn("Link in channel profile", parsed["description"])
+            self.assertNotIn("sandro-abashishvili.de", parsed["description"])
+            self.assertIn("(http://creativecommons.org/licenses/by/4.0/)", parsed["description"])
+
 
 if __name__ == "__main__":
     unittest.main()

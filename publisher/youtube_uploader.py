@@ -51,7 +51,14 @@ def parse_caption_file(caption_path: Path, fallback_title: str = "Daily Update")
     is_german = bool(re.search(r"^(?:TITEL|BESCHREIBUNG):", raw, flags=re.MULTILINE)) or "Hinweis:" in description
     profile_cta = "Link im Kanalprofil" if is_german else "Link in channel profile"
     # YouTube Shorts disables clickable URLs inside descriptions; point viewers to clickable channel profile links
-    description = re.sub(r"https?://\S+", profile_cta, description)
+    # while keeping Creative Commons / license attribution URLs intact.
+    def _replace_non_license_url(match: re.Match[str]) -> str:
+        url = match.group(0)
+        if "creativecommons.org" in url.lower():
+            return url
+        return profile_cta
+
+    description = re.sub(r"https?://[^\s)]+", _replace_non_license_url, description)
 
     if "#shorts" not in title.lower():
         if len(title) > 92:

@@ -53,7 +53,7 @@ def format_instagram_caption(caption_path: Path, fallback_title: str = "Daily Up
         if s.startswith("•"):
             clean_b = re.sub(r"\s*\((?:Quelle|Source):[^)]*\)\s*$", "", s, flags=re.IGNORECASE).strip()
             bullets.append(clean_b)
-        elif s.startswith(("Hinweis:", "Note:")):
+        elif s.startswith(("Hinweis:", "Note:", "Musik:", "Music:")):
             notice_lines.append(s)
 
     tags: list[str] = []
