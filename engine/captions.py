@@ -174,7 +174,7 @@ def _write_upload_caption(
         )
     else:
         tags = (
-            "#Bitcoin #CryptoNews #Crypto #SmartSignalHub #Trading #Shorts #MarketUpdate"
+            "#Bitcoin #CryptoNews #Crypto #BitcoinLiveSignals #Trading #Shorts #MarketUpdate"
             if domain_style == "crypto"
             else "#News #DailyBriefing #Shorts"
         )

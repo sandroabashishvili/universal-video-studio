@@ -27,7 +27,7 @@ CHANNEL_PROFILES: dict[str, dict[str, Any]] = {
         "output_subdirs": ["hessen_aktuell_animated", "hessen_jobs_animated"],
     },
     "smartsignalhub": {
-        "label": "SmartSignalHub · Bitcoin Live Signals",
+        "label": "Bitcoin Live Signals",
         "expected_channel_id": "UCJwaOJjOB8deVttOv1zsgIw",
         "token_file": "youtube_token_smartsignalhub.json",
         "default_language": "en",
