@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/sandroabashishvili/universal-video-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/sandroabashishvili/universal-video-studio/actions/workflows/ci.yml)
 
-100% local, zero-API-key, commercially clean (Apache-2.0 / MIT) automated short-form video studio for `Hessen Aktuell`, `SmartSignalHub`, and custom presets.
+100% local, zero-API-key, commercially clean (Apache-2.0 / MIT) automated short-form video studio for `Hessen Aktuell`, `Bitcoin Live Signals`, and custom presets.
 
 - Personal daily command cheat-sheet (Georgian): [COMMANDS.md](COMMANDS.md)
 
@@ -67,7 +67,7 @@ flowchart LR
 - **Rendered videos:** `S:\Video_Studio\output\` (`/mnt/s/Video_Studio/output/`)
 - **Automated Multi-Time Publishing (`run_daily_jobs.sh` @ 10:00 & `run_daily_all.sh` @ 19:00):**
   - **10:00 (WSL cron):** Renders `Hessen Aktuell · Jobs` (using shared `~/.cache/video_studio_gpu.lock`) and publishes to YouTube Shorts, Facebook Reels, and Instagram Reels.
-  - **19:00 (Windows Task Scheduler):** Renders `Hessen Aktuell · News` and `SmartSignalHub · Crypto`, publishing to YouTube Shorts (`publisher/youtube_uploader.py`, Data API v3, SRT + custom thumbnail + optional `--publish-at` scheduling), native Facebook Reels (`publisher/facebook_uploader.py`, Meta Graph API, never-expiring Page tokens), and Instagram Business Reels (`publisher/instagram_uploader.py`). If the morning Jobs run was missed, `19:00` renders it as a fallback and schedules YouTube release for `08:30` the next morning via `--publish-at`.
+  - **19:00 (Windows Task Scheduler):** Renders `Hessen Aktuell · News` and `Bitcoin Live Signals · Crypto`, publishing to YouTube Shorts (`publisher/youtube_uploader.py`, Data API v3, SRT + custom thumbnail + optional `--publish-at` scheduling), native Facebook Reels (`publisher/facebook_uploader.py`, Meta Graph API, never-expiring Page tokens), and Instagram Business Reels (`publisher/instagram_uploader.py`). If the morning Jobs run was missed, `19:00` renders it as a fallback and schedules YouTube release for `08:30` the next morning via `--publish-at`.
 - **Shared Editorial Web Illustrator (`engine/site_illustrator.py` / `run_illustrate.sh`):** Generates story-matched `16:9` (`768×432`) WebP editorial illustrations for static websites (`Hessen Aktuell` and `Bitcoin Live Signals`) using the same local GPU lock and cross-day WebP cache reuse.
 
 ## Approved Local Models
