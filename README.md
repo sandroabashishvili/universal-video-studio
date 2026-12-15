@@ -1,18 +1,22 @@
 # Universal Video Studio (`~/workspace_tools/video_studio`)
 
+[![CI](https://github.com/sandroabashishvili/universal-video-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/sandroabashishvili/universal-video-studio/actions/workflows/ci.yml)
+
 100% local, zero-API-key, commercially clean (Apache-2.0 / MIT) automated short-form video studio for `Hessen Aktuell`, `SmartSignalHub`, and custom presets.
 
 - Personal daily command cheat-sheet (Georgian): [COMMANDS.md](COMMANDS.md)
 
-## Pipeline Overview
+## System Architecture
 
-```text
-news_items_YYYY-MM-DD.json
-  → Story Selection & Cross-Day Deduplication (max 1 police item, promo/stub filters)
-  → Local Ollama Scriptwriter (gemma3:12b, auto DE/EN language detection)
-  → Local AI Illustrator on GTX 1070 (SG161222/Realistic_Vision_V5.1_noVAE + sd-vae-ft-mse, FP32 safe mode)
-  → Local Neural TTS (Kokoro-82M German Martin / English Michael + FFmpeg broadcast mastering & channel-separated normalized music pool)
-  → Remotion EGL Renderer (4 rotating visual layouts, Frame-0 hook intro, kinetic/pill subtitles, MP4 + Cover Thumbnail + SRT + Caption)
+```mermaid
+flowchart LR
+    A["Daily Feeds (JSON)<br/>Hessen News · Jobs · Crypto"] --> B["Selection & Dedup<br/>Cross-day History · Filters"]
+    B --> C["Local LLM Director<br/>Ollama (gemma3:12b)<br/>DE/EN Script + Visual Prompts"]
+    C --> D["Local GPU Illustrator<br/>SD 1.5 Realistic Vision<br/>GTX 1070 + flock GPU Lock"]
+    C --> E["Local Neural TTS & Audio<br/>Kokoro-82M + FFmpeg<br/>Channel Music Pool"]
+    D --> F["Remotion EGL Renderer<br/>4 Rotating Layouts · Hook-First<br/>MP4 · SRT · Thumbnail · Caption"]
+    E --> F
+    F --> G["Multi-Platform Publishers<br/>YouTube Shorts · FB Reels · IG Reels"]
 ```
 
 ## Quick Start (Ubuntu / WSL)

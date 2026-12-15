@@ -46,29 +46,8 @@ def _build_job_scenes(
     run_id: str,
     fps: int,
 ) -> list[dict[str, Any]]:
+    # Hook-First opening: start directly at t=0.0s on Job #1 so Shorts viewers get immediate value
     scenes: list[dict[str, Any]] = []
-    intro_vo = f"{len(selected)} neue Jobs in Hessen am {date_spoken}."
-    intro_wav = synthesize_local_piper(intro_vo, stage_dir / "audio_00.wav", voice_id=resolved_voice)
-    intro_dur = max(intro_wav.duration_sec + 0.45, 3.0)
-    intro_media = (
-        f"{run_id}/scene_01_story.png"
-        if (stage_dir / "scene_01_story.png").exists()
-        else f"{run_id}/scene_00_intro.png"
-    )
-    scenes.append(
-        {
-            "kind": "intro",
-            "badge": f"JOBS IN HESSEN · {date_badge}",
-            "title": "Hessen Aktuell · Jobs",
-            "body": "Aktuelle Stellen im öffentlichen Dienst",
-            "source": "",
-            "mediaFile": intro_media,
-            "audioFile": f"{run_id}/audio_00.wav",
-            "durationFrames": math.ceil(intro_dur * fps),
-            "zoomDirection": "in",
-            "subtitles": _build_word_karaoke_chunks(intro_vo, intro_wav.duration_sec),
-        }
-    )
 
     for i, job in enumerate(selected, start=1):
         location = (job.get("location") or "Hessen").strip()
@@ -118,7 +97,7 @@ def _build_job_scenes(
             }
         )
 
-    outro_vo = "Alle Stellen und Bewerbungslinks auf Hessen Aktuell. Bis zum nächsten Update!"
+    outro_vo = "Jeden Morgen neue Jobs im öffentlichen Dienst in Hessen — abonniere für das nächste Update und klick den Link im Profil!"
     outro_wav = synthesize_local_piper(outro_vo, stage_dir / "audio_99.wav", voice_id=resolved_voice)
     outro_dur = max(outro_wav.duration_sec + 0.65, 3.2)
     scenes.append(

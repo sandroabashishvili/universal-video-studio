@@ -178,30 +178,8 @@ def _build_remotion_scenes(
     run_id: str,
     fps: int,
 ) -> list[dict[str, Any]]:
+    # Hook-First opening: start directly at t=0.0s on Story #1 (no slow TV intro card killing Shorts retention)
     scenes: list[dict[str, Any]] = []
-    intro_vo = (script.get("intro_voiceover") or f"Welcome to {preset.get('name')} for {locale['date_spoken']}.").strip()
-    intro_wav = synthesize_local_piper(intro_vo, stage_dir / "audio_00.wav", voice_id=resolved_voice)
-    intro_dur = max(intro_wav.duration_sec + 0.35, 2.2)
-    intro_body = locale["intro_sub"]
-    intro_media = (
-        f"{run_id}/scene_01_story.png"
-        if (stage_dir / "scene_01_story.png").exists()
-        else f"{run_id}/scene_00_intro.png"
-    )
-    scenes.append(
-        {
-            "kind": "intro",
-            "badge": locale["intro_badge"],
-            "title": preset.get("name") or preset.get("brand_name") or resolved_preset,
-            "body": intro_body,
-            "source": "",
-            "mediaFile": intro_media,
-            "audioFile": f"{run_id}/audio_00.wav",
-            "durationFrames": math.ceil(intro_dur * fps),
-            "zoomDirection": "in",
-            "subtitles": _build_word_karaoke_chunks(intro_vo, intro_wav.duration_sec),
-        }
-    )
 
     for i, item in enumerate(selected, start=1):
         st = stories_by_idx.get(i, {})
