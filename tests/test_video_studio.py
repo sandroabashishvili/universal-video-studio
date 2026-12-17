@@ -403,6 +403,50 @@ class VideoStudioUnitTests(unittest.TestCase):
             parsed = parse_caption_file(cap)
             self.assertEqual(parsed["title"], "XRP Faces $32 Million Sell-Off — What Traders Are Watching #Shorts")
 
+    def test_topic_labels_and_crypto_badge_whitelist_block_hallucinations(self) -> None:
+        from adapters.hessen_aktuell import TOPIC_LABEL_DE
+        from engine.captions import _short_job_hook
+        from engine.image_gen import _build_styled_prompt
+        from engine.remotion_pipeline import _crypto_fallback_prompt, _normalize_crypto_badge
+
+        self.assertEqual(TOPIC_LABEL_DE["environment"], "UMWELT")
+        self.assertEqual(TOPIC_LABEL_DE["health"], "GESUNDHEIT")
+
+        # Hallucinated crypto badge -> clean regulation badge
+        self.assertEqual(
+            _normalize_crypto_badge("CRYPTONIUS", "Senators Question OCC Over Bank Charter", "Lawmakers press OCC"),
+            "CRYPTO · REGULATION",
+        )
+        # Ethereum story mislabeled as BITCOIN · LAYER2 -> ETHEREUM · RESEARCH
+        self.assertEqual(
+            _normalize_crypto_badge(
+                "BITCOIN · LAYER2",
+                "Ethereum Tops S&P Risk Assessment",
+                "S&P Global assessed four blockchains",
+            ),
+            "ETHEREUM · RESEARCH",
+        )
+        # Valid badge preserved cleanly
+        self.assertEqual(
+            _normalize_crypto_badge("BITCOIN · FLOWS", "Bitcoin Outflows Hit Yearly High", ""),
+            "BITCOIN · FLOWS",
+        )
+        # Colon-space after colon in German job titles
+        self.assertEqual(_short_job_hook("Personalentwickler: in (w/m/d)"), "Personalentwickler:in")
+        self.assertEqual(_short_job_hook("Landschaftsarchitekt: in Planung (w/m/d)"), "Landschaftsarchitekt:in Planung")
+
+        # Empty-scene anchor injected when missing, not duplicated when present
+        self.assertIn("empty unoccupied scene", _build_styled_prompt("Modern Frankfurt office with whiteboard"))
+        self.assertNotIn("empty unoccupied scene", _build_styled_prompt("Empty sunlit German city square"))
+
+        # Diverse crypto fallback prompts
+        hack_p = _crypto_fallback_prompt({"title": "North Korea Crypto Heist Reaches $7.4B", "summary": "hackers"})
+        reg_p = _crypto_fallback_prompt({"title": "Senators Question OCC Over Bank Charter", "summary": ""})
+        ex_p = _crypto_fallback_prompt({"title": "Coinbase Expands Futures Offerings", "summary": ""})
+        self.assertIn("server", hack_p.lower())
+        self.assertIn("neoclassical", reg_p.lower())
+        self.assertIn("financial district", ex_p.lower())
+
 
 if __name__ == "__main__":
     unittest.main()

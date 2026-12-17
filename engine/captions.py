@@ -98,8 +98,8 @@ def _write_master_srt(remotion_scenes: list[dict], fps: int, out_srt: Path) -> P
 
 
 def _clean_german_gender_spacing(text: str) -> str:
-    """Fix stray spaces before German gender colons/stars (e.g. 'Teamleiter :innen' -> 'Teamleiter:innen')."""
-    return re.sub(r"\s+([:*_](?:in|innen|r)\b)", r"\1", text or "", flags=re.IGNORECASE)
+    """Fix stray spaces around German gender colons/stars (e.g. 'Teamleiter :innen' or 'Personalentwickler: in')."""
+    return re.sub(r"\s*([:*_])\s*(in|innen|r)\b", r"\1\2", text or "", flags=re.IGNORECASE)
 
 
 def _short_job_hook(raw_title: str, max_len: int = 48) -> str:

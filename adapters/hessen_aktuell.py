@@ -32,6 +32,8 @@ TOPIC_LABEL_DE = {
     "police": "POLIZEI",
     "safety": "SICHERHEIT",
     "transport": "VERKEHR",
+    "environment": "UMWELT",
+    "health": "GESUNDHEIT",
 }
 
 _DANGLING_END_WORDS = {

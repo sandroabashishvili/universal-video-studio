@@ -200,10 +200,12 @@ def _direct_visual_scenes(
     if domain_style == "crypto":
         style_note = (
             "Lively, high-contrast editorial financial & tech photography strictly depicting each story's "
-            "real subject with ZERO people: gleaming physical golden Bitcoin coins, warm-lit hardware wallets, "
-            "gold bars, vibrant empty financial district streets at twilight with traffic light trails, "
-            "grand institutional architecture, or glowing server corridors. Mix macro still-life, "
-            "dramatic dusk skylines, and warm interior scenes — NEVER repeat sterile gray office buildings."
+            "real subject with ZERO people: dark glowing server corridors or hardware security locks for "
+            "hacks/security stories, vibrant empty financial district streets at twilight with traffic light "
+            "trails for exchanges/futures, grand neoclassical institutional buildings for regulation/lawmakers, "
+            "heavy open steel vault doors for flows/reserves, and gleaming physical golden Bitcoin coins on "
+            "warm-lit hardware wallets ONLY for direct Bitcoin price/coin stories. Mix macro still-life, "
+            "dramatic dusk skylines, and warm interior scenes — NEVER repeat golden coins on security/hack stories."
         )
     elif domain_style == "hessen_jobs":
         style_note = (

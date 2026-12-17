@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import shutil
 import subprocess
 import time
@@ -137,6 +138,84 @@ def _resolve_locale_copy(
     }
 
 
+_CRYPTO_BADGE_ASSETS = {
+    "BITCOIN", "ETHEREUM", "XRP", "SOLANA", "CRYPTO", "DEFI", "STABLECOIN",
+}
+_CRYPTO_BADGE_TOPICS = {
+    "NEWS", "MARKETS", "EXCHANGE", "REGULATION", "SECURITY", "ETF",
+    "FLOWS", "MACRO", "INSTITUTION", "LAYER2", "RESEARCH", "FUTURES",
+}
+
+
+def _normalize_crypto_badge(raw_badge: str, title: str = "", summary: str = "") -> str:
+    """Restrict crypto scene badges to clean whitelisted asset/topic labels (blocks LLM hallucinations)."""
+    headline_low = (title or "").lower()
+    blob = f"{title} {summary}".lower()
+
+    has_btc = bool(re.search(r"\b(?:bitcoin|btc)\b", headline_low))
+    has_eth = bool(re.search(r"\b(?:ethereum|eth)\b", headline_low))
+    has_xrp = bool(re.search(r"\b(?:xrp|ripple)\b", headline_low))
+    has_sol = bool(re.search(r"\b(?:solana|sol)\b", headline_low))
+
+    inferred_asset = "CRYPTO"
+    if has_eth and not has_btc:
+        inferred_asset = "ETHEREUM"
+    elif has_xrp and not has_btc:
+        inferred_asset = "XRP"
+    elif has_sol and not has_btc:
+        inferred_asset = "SOLANA"
+    elif has_btc:
+        inferred_asset = "BITCOIN"
+
+    inferred_topic = "NEWS"
+    if re.search(r"\b(?:hack\w*|heist|exploit|stolen|breach|security|phishing|north korea)\b", blob):
+        inferred_topic = "SECURITY"
+    elif re.search(r"\b(?:occ|sec|cftc|senator\w*|lawmaker\w*|regulat\w*|charter|congress|lawsuit|policy|court)\b", blob):
+        inferred_topic = "REGULATION"
+    elif re.search(r"\b(?:etf|etfs)\b", blob):
+        inferred_topic = "ETF"
+    elif re.search(r"\b(?:futures|perps|perpetual|derivatives)\b", blob):
+        inferred_topic = "FUTURES"
+    elif re.search(r"\b(?:s&p|rating|risk assessment|risk score|research|report|survey)\b", blob):
+        inferred_topic = "RESEARCH"
+    elif re.search(r"\b(?:outflow\w*|inflow\w*|whale\w*|flows)\b", blob):
+        inferred_topic = "FLOWS"
+    elif re.search(r"\b(?:exchange\w*|coinbase|binance|upbit|kraken|okx|bybit)\b", blob):
+        inferred_topic = "EXCHANGE"
+    elif re.search(r"\b(?:layer\s*2|l2|arbitrum|optimism|base|rollup)\b", blob):
+        inferred_topic = "LAYER2"
+
+    parts = [p.strip().upper() for p in re.split(r"[·|/\-]", raw_badge or "") if p.strip()]
+    raw_asset = parts[0] if parts and parts[0] in _CRYPTO_BADGE_ASSETS else None
+    raw_topic = parts[1] if len(parts) >= 2 and parts[1] in _CRYPTO_BADGE_TOPICS else None
+
+    if inferred_asset != "CRYPTO":
+        asset = inferred_asset
+    else:
+        asset = raw_asset or "CRYPTO"
+
+    if raw_topic and (raw_topic != "LAYER2" or inferred_topic == "LAYER2"):
+        topic = raw_topic
+    else:
+        topic = inferred_topic
+
+    return f"{asset} · {topic}"[:36]
+
+
+def _crypto_fallback_prompt(item: dict[str, Any]) -> str:
+    """Return a varied, subject-matched English fallback prompt when crypto image_prompt is missing."""
+    blob = f"{item.get('title', '')} {item.get('summary', '')}".lower()
+    if re.search(r"\b(?:hack\w*|heist|exploit|stolen|breach|security)\b", blob):
+        return "Empty dark high-security data center server corridor with glowing steel racks and subtle blue-red status lights, 35mm editorial photo"
+    if re.search(r"\b(?:occ|sec|cftc|senator\w*|lawmaker\w*|regulat\w*|charter|congress|court)\b", blob):
+        return "Grand neoclassical government financial institution facade at dusk, wet stone steps reflecting warm streetlights, empty plaza, 35mm architectural photo"
+    if re.search(r"\b(?:exchange\w*|futures|perps|coinbase|binance|upbit|kraken)\b", blob):
+        return "Empty modern financial district skyscraper canyon at twilight blue hour with smooth traffic light trails on wet asphalt, 35mm architectural photo"
+    if re.search(r"\b(?:outflow\w*|inflow\w*|whale\w*|vault|reserve|gold)\b", blob):
+        return "Macro close-up of a heavy brushed-steel bank vault door slightly ajar with warm rim lighting in an empty chamber, 35mm editorial photo"
+    return "Sleek golden metallic bitcoin sculpture on dark obsidian stone with soft emerald rim light, macro editorial photography"
+
+
 def _generate_story_images(
     selected: list[dict[str, Any]],
     stories_by_idx: dict[int, dict[str, Any]],
@@ -157,10 +236,10 @@ def _generate_story_images(
         img_prompt = (st.get("image_prompt") or "").strip()
         if not img_prompt:
             if domain_style == "crypto":
-                img_prompt = "Sleek golden metallic bitcoin sculpture on dark obsidian stone with soft emerald rim light, macro editorial photography, no text"
+                img_prompt = _crypto_fallback_prompt(item)
             else:
                 city = item.get("city", "Hessen")
-                img_prompt = f"Modern clean German city street in {city}, warm natural daylight, European architecture, editorial photography, no text"
+                img_prompt = f"Empty modern clean German city street in {city}, warm natural daylight, European architecture, editorial photography"
         img_jobs.append((img_prompt, stage_dir / f"scene_{i:02d}_story.png"))
     generate_images_batch(img_jobs, fmt=fmt, steps=image_steps, seed_base=seed_base)
 
@@ -186,12 +265,17 @@ def _build_remotion_scenes(
         if domain_style == "hessen":
             city = (item.get("city") or "Hessen").strip()
             topic_raw = (item.get("topic") or "Politics").strip()
-            topic_de = TOPIC_LABEL_DE.get(topic_raw.lower(), topic_raw.upper())
+            topic_de = TOPIC_LABEL_DE.get(topic_raw.lower(), "AKTUELL")
             badge = f"{city.upper()} · {topic_de}"[:36]
+        elif domain_style == "crypto":
+            badge = _normalize_crypto_badge(
+                str(st.get("badge") or ""),
+                title=str(st.get("headline") or item.get("title") or ""),
+                summary=str(st.get("card_summary") or item.get("summary") or ""),
+            )
         else:
             src_lbl = (item.get("source") or item.get("source_name") or "MARKET").strip().upper()
-            default_badge = f"CRYPTO · {src_lbl}" if domain_style == "crypto" else src_lbl
-            badge = (st.get("badge") or default_badge).strip().upper()[:36]
+            badge = (st.get("badge") or src_lbl).strip().upper()[:36]
 
         headline = (st.get("headline") or item.get("title") or "").strip()
         raw_card_summary = (st.get("card_summary") or "").strip()

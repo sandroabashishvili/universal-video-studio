@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import gc
 import os
+import re
 import time
 from pathlib import Path
 
@@ -29,6 +30,17 @@ ASPECT_GEN_SIZES: dict[str, tuple[int, int]] = {
     "web16:9": (768, 448),
     "1:1": (640, 640),
 }
+
+
+def _build_styled_prompt(prompt: str) -> str:
+    """Wrap scene prompt with editorial framing and guarantee empty/unoccupied anchor."""
+    clean = (prompt or "").strip().strip(",")
+    if clean and not re.search(r"\b(?:empty|unoccupied|vacant|deserted)\b", clean, flags=re.IGNORECASE):
+        clean = f"empty unoccupied scene, {clean}"
+    return (
+        f"RAW candid editorial photo, {clean}, 35mm lens, "
+        "natural cinematic lighting, sharp focus, authentic documentary colors"
+    )
 
 
 def generate_images_batch(
@@ -98,10 +110,7 @@ def generate_images_batch(
         for idx, (prompt, out_path) in enumerate(prompts):
             t0 = time.time()
             gen = torch.Generator(device=device).manual_seed(seed_base + idx * 101)
-            styled_prompt = (
-                f"RAW candid editorial photo, {prompt}, 35mm lens, "
-                "natural cinematic lighting, sharp focus, authentic documentary colors"
-            )
+            styled_prompt = _build_styled_prompt(prompt)
             result = pipe(
                 prompt=styled_prompt,
                 negative_prompt=DEFAULT_NEGATIVE_PROMPT,
