@@ -497,9 +497,8 @@ export const StoryCardLayout: React.FC<CardLayoutProps> = ({
     );
   }
 
-  // LAYOUT D: Terminal Pulse — Crisp data/crypto briefing terminal with subtle grid & scan line
+  // LAYOUT D: Terminal Pulse — Crisp data/crypto briefing terminal card
   if (layoutVariant === "terminal_pulse") {
-    const scanY = ((frame / fps) * 90) % 100;
     return (
       <div
         style={{
@@ -521,19 +520,6 @@ export const StoryCardLayout: React.FC<CardLayoutProps> = ({
             boxShadow: `0 22px 54px rgba(0,0,0,0.68), 0 0 28px ${theme.accent}26`,
           }}
         >
-          {/* Subtle animated terminal scan shimmer */}
-          <div
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              top: `${scanY}%`,
-              height: 2,
-              background: `linear-gradient(90deg, transparent, ${theme.accentSecondary}55, transparent)`,
-              pointerEvents: "none",
-            }}
-          />
-
           {/* Terminal header strip */}
           <div
             style={{
