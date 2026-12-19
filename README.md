@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/sandroabashishvili/universal-video-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/sandroabashishvili/universal-video-studio/actions/workflows/ci.yml)
 
-100% local, zero-API-key, commercially clean (Apache-2.0 / MIT) automated short-form video studio for `Hessen Aktuell`, `Bitcoin Live Signals`, and custom presets.
+100% local, zero-API-key automated short-form video studio for `Hessen Aktuell`, `Bitcoin Live Signals`, and custom presets (project code: MIT; local open-weight models follow their respective licenses: Kokoro-82M Apache-2.0, Gemma 3 Terms of Use, Realistic Vision OpenRAIL-M).
 
 - Personal daily command cheat-sheet (Georgian): [COMMANDS.md](COMMANDS.md)
 
