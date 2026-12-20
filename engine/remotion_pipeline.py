@@ -18,10 +18,24 @@ from adapters.hessen_aktuell import (
     _truncate_sentences,
 )
 from engine.audio_bed import get_music_attribution, resolve_music_track, stage_music_bed
-from engine.captions import _build_word_karaoke_chunks, _write_master_srt, _write_upload_caption
-from engine.history import is_item_seen, item_dedup_keys, load_seen_keys, record_posted_items
+from engine.captions import (
+    _build_word_karaoke_chunks,
+    _write_master_srt,
+    _write_upload_caption,
+)
+from engine.history import (
+    is_item_seen,
+    item_dedup_keys,
+    load_seen_keys,
+    record_posted_items,
+)
 from engine.image_gen import DEFAULT_IMAGE_STEPS, generate_images_batch
-from engine.schema import DEFAULT_OUTPUT_ROOT, FORMAT_DIMENSIONS, STUDIO_ROOT, load_preset
+from engine.schema import (
+    DEFAULT_OUTPUT_ROOT,
+    FORMAT_DIMENSIONS,
+    STUDIO_ROOT,
+    load_preset,
+)
 from engine.scriptwriter import detect_language_from_items, rewrite_news_to_script
 from engine.tts_local import default_piper_voice_for_lang, synthesize_local_piper
 from engine.visual_style import resolve_daily_visual_recipe
@@ -29,13 +43,30 @@ from engine.visual_style import resolve_daily_visual_recipe
 REMOTION_DIR = STUDIO_ROOT / "remotion"
 
 ENGLISH_MONTHS = {
-    1: "January", 2: "February", 3: "March", 4: "April", 5: "May", 6: "June",
-    7: "July", 8: "August", 9: "September", 10: "October", 11: "November", 12: "December",
+    1: "January",
+    2: "February",
+    3: "March",
+    4: "April",
+    5: "May",
+    6: "June",
+    7: "July",
+    8: "August",
+    9: "September",
+    10: "October",
+    11: "November",
+    12: "December",
 }
 
 _PROMO_KEYWORDS = (
-    "lucky draw", "prize pool", "price pool", "anniversary",
-    "new brand identity", "giveaway", "sponsored", "airdrop campaign", "celebrates",
+    "lucky draw",
+    "prize pool",
+    "price pool",
+    "anniversary",
+    "new brand identity",
+    "giveaway",
+    "sponsored",
+    "airdrop campaign",
+    "celebrates",
 )
 
 
@@ -66,14 +97,37 @@ def _select_generic_news(
         is_unseen = 0 if is_item_seen(it, exclude_keys) else 1
         title = (it.get("title") or "").lower()
         summary = (it.get("summary") or "").strip()
-        high_signal = 1 if any(
-            k in title
-            for k in (
-                "bitcoin", "btc", "etf", "fed", "sec", "ecb", "xrp", "eth", "delist",
-                "rate", "inflation", "unlock", "crypto", "stablecoin", "cftc", "occ",
-                "coinbase", "ripple", "digital euro", "fednow", "binance", "solana",
+        high_signal = (
+            1
+            if any(
+                k in title
+                for k in (
+                    "bitcoin",
+                    "btc",
+                    "etf",
+                    "fed",
+                    "sec",
+                    "ecb",
+                    "xrp",
+                    "eth",
+                    "delist",
+                    "rate",
+                    "inflation",
+                    "unlock",
+                    "crypto",
+                    "stablecoin",
+                    "cftc",
+                    "occ",
+                    "coinbase",
+                    "ripple",
+                    "digital euro",
+                    "fednow",
+                    "binance",
+                    "solana",
+                )
             )
-        ) else 0
+            else 0
+        )
         good_sum = 1 if len(summary) >= 60 else 0
         date_key = str(it.get("date") or it.get("published_date") or "")
         return (is_unseen, high_signal, good_sum, date_key)
@@ -93,7 +147,11 @@ def _select_generic_news(
 def _infer_preset_and_domain(json_path: Path, preset_arg: str) -> tuple[str, str]:
     low = str(json_path).lower()
     if preset_arg and preset_arg != "auto":
-        domain = "crypto" if "signal" in preset_arg or "crypto" in preset_arg else ("hessen" if "hessen" in preset_arg else "general")
+        domain = (
+            "crypto"
+            if "signal" in preset_arg or "crypto" in preset_arg
+            else ("hessen" if "hessen" in preset_arg else "general")
+        )
         return preset_arg, domain
     if "smartsignalhub" in low or "bitcoin" in low:
         return "smartsignalhub", "crypto"
@@ -119,7 +177,9 @@ def _resolve_locale_copy(
             "date_badge": date_badge,
             "date_spoken": f"{dt.day}. {GERMAN_MONTHS[dt.month]}",
             "intro_badge": f"TAGESÜBERBLICK · {date_badge}",
-            "intro_sub": f"{selected_count} aktuelle Meldungen aus Hessen" if domain_style == "hessen" else f"{selected_count} aktuelle Meldungen",
+            "intro_sub": f"{selected_count} aktuelle Meldungen aus Hessen"
+            if domain_style == "hessen"
+            else f"{selected_count} aktuelle Meldungen",
             "outro_badge": "MEHR INFOS",
             "outro_title": "Alle Details & Quellen",
             "outro_body": f"Tägliche Updates auf {display_brand}.",
@@ -130,20 +190,42 @@ def _resolve_locale_copy(
         "date_badge": date_badge,
         "date_spoken": f"{ENGLISH_MONTHS[dt.month]} {dt.day}",
         "intro_badge": f"DAILY BRIEFING · {date_badge}",
-        "intro_sub": f"{selected_count} key market stories today" if domain_style == "crypto" else f"{selected_count} key stories today",
+        "intro_sub": f"{selected_count} key market stories today"
+        if domain_style == "crypto"
+        else f"{selected_count} key stories today",
         "outro_badge": "STAY UPDATED",
-        "outro_title": "Live Signals & Full News" if domain_style == "crypto" else "Full Stories & Sources",
-        "outro_body": f"Daily intelligence and live dashboards on {display_brand}." if domain_style == "crypto" else f"Daily stories and sources on {display_brand}.",
+        "outro_title": "Live Signals & Full News"
+        if domain_style == "crypto"
+        else "Full Stories & Sources",
+        "outro_body": f"Daily intelligence and live dashboards on {display_brand}."
+        if domain_style == "crypto"
+        else f"Daily stories and sources on {display_brand}.",
         "source_prefix": "Source",
     }
 
 
 _CRYPTO_BADGE_ASSETS = {
-    "BITCOIN", "ETHEREUM", "XRP", "SOLANA", "CRYPTO", "DEFI", "STABLECOIN",
+    "BITCOIN",
+    "ETHEREUM",
+    "XRP",
+    "SOLANA",
+    "CRYPTO",
+    "DEFI",
+    "STABLECOIN",
 }
 _CRYPTO_BADGE_TOPICS = {
-    "NEWS", "MARKETS", "EXCHANGE", "REGULATION", "SECURITY", "ETF",
-    "FLOWS", "MACRO", "INSTITUTION", "LAYER2", "RESEARCH", "FUTURES",
+    "NEWS",
+    "MARKETS",
+    "EXCHANGE",
+    "REGULATION",
+    "SECURITY",
+    "ETF",
+    "FLOWS",
+    "MACRO",
+    "INSTITUTION",
+    "LAYER2",
+    "RESEARCH",
+    "FUTURES",
 }
 
 
@@ -168,26 +250,40 @@ def _normalize_crypto_badge(raw_badge: str, title: str = "", summary: str = "") 
         inferred_asset = "BITCOIN"
 
     inferred_topic = "NEWS"
-    if re.search(r"\b(?:hack\w*|heist|exploit|stolen|breach|security|phishing|north korea)\b", blob):
+    if re.search(
+        r"\b(?:hack\w*|heist|exploit|stolen|breach|security|phishing|north korea)\b",
+        blob,
+    ):
         inferred_topic = "SECURITY"
-    elif re.search(r"\b(?:occ|sec|cftc|senator\w*|lawmaker\w*|regulat\w*|charter|congress|lawsuit|policy|court)\b", blob):
+    elif re.search(
+        r"\b(?:occ|sec|cftc|senator\w*|lawmaker\w*|regulat\w*|charter|congress|lawsuit|policy|court)\b",
+        blob,
+    ):
         inferred_topic = "REGULATION"
     elif re.search(r"\b(?:etf|etfs)\b", blob):
         inferred_topic = "ETF"
     elif re.search(r"\b(?:futures|perps|perpetual|derivatives)\b", blob):
         inferred_topic = "FUTURES"
-    elif re.search(r"\b(?:s&p|rating|risk assessment|risk score|research|report|survey)\b", blob):
+    elif re.search(
+        r"\b(?:s&p|rating|risk assessment|risk score|research|report|survey)\b", blob
+    ):
         inferred_topic = "RESEARCH"
     elif re.search(r"\b(?:outflow\w*|inflow\w*|whale\w*|flows)\b", blob):
         inferred_topic = "FLOWS"
-    elif re.search(r"\b(?:exchange\w*|coinbase|binance|upbit|kraken|okx|bybit)\b", blob):
+    elif re.search(
+        r"\b(?:exchange\w*|coinbase|binance|upbit|kraken|okx|bybit)\b", blob
+    ):
         inferred_topic = "EXCHANGE"
     elif re.search(r"\b(?:layer\s*2|l2|arbitrum|optimism|base|rollup)\b", blob):
         inferred_topic = "LAYER2"
 
-    parts = [p.strip().upper() for p in re.split(r"[·|/\-]", raw_badge or "") if p.strip()]
+    parts = [
+        p.strip().upper() for p in re.split(r"[·|/\-]", raw_badge or "") if p.strip()
+    ]
     raw_asset = parts[0] if parts and parts[0] in _CRYPTO_BADGE_ASSETS else None
-    raw_topic = parts[1] if len(parts) >= 2 and parts[1] in _CRYPTO_BADGE_TOPICS else None
+    raw_topic = (
+        parts[1] if len(parts) >= 2 and parts[1] in _CRYPTO_BADGE_TOPICS else None
+    )
 
     if inferred_asset != "CRYPTO":
         asset = inferred_asset
@@ -207,9 +303,14 @@ def _crypto_fallback_prompt(item: dict[str, Any]) -> str:
     blob = f"{item.get('title', '')} {item.get('summary', '')}".lower()
     if re.search(r"\b(?:hack\w*|heist|exploit|stolen|breach|security)\b", blob):
         return "Empty dark high-security data center server corridor with glowing steel racks and subtle blue-red status lights, 35mm editorial photo"
-    if re.search(r"\b(?:occ|sec|cftc|senator\w*|lawmaker\w*|regulat\w*|charter|congress|court)\b", blob):
+    if re.search(
+        r"\b(?:occ|sec|cftc|senator\w*|lawmaker\w*|regulat\w*|charter|congress|court)\b",
+        blob,
+    ):
         return "Grand neoclassical government financial institution facade at dusk, wet stone steps reflecting warm streetlights, empty plaza, 35mm architectural photo"
-    if re.search(r"\b(?:exchange\w*|futures|perps|coinbase|binance|upbit|kraken)\b", blob):
+    if re.search(
+        r"\b(?:exchange\w*|futures|perps|coinbase|binance|upbit|kraken)\b", blob
+    ):
         return "Empty modern financial district skyscraper canyon at twilight blue hour with smooth traffic light trails on wet asphalt, 35mm architectural photo"
     if re.search(r"\b(?:outflow\w*|inflow\w*|whale\w*|vault|reserve|gold)\b", blob):
         return "Macro close-up of a heavy brushed-steel bank vault door slightly ajar with warm rim lighting in an empty chamber, 35mm editorial photo"
@@ -230,7 +331,9 @@ def _generate_story_images(
         if domain_style == "crypto"
         else "Minimalist moody blue-hour skyline of a modern German city in Hesse at dusk, calm deep navy evening sky, soft subtle warm lights in the distance, clean editorial photography, no text"
     )
-    img_jobs: list[tuple[str, Path]] = [(intro_prompt, stage_dir / "scene_00_intro.png")]
+    img_jobs: list[tuple[str, Path]] = [
+        (intro_prompt, stage_dir / "scene_00_intro.png")
+    ]
     for i, item in enumerate(selected, start=1):
         st = stories_by_idx.get(i, {})
         img_prompt = (st.get("image_prompt") or "").strip()
@@ -274,18 +377,34 @@ def _build_remotion_scenes(
                 summary=str(st.get("card_summary") or item.get("summary") or ""),
             )
         else:
-            src_lbl = (item.get("source") or item.get("source_name") or "MARKET").strip().upper()
+            src_lbl = (
+                (item.get("source") or item.get("source_name") or "MARKET")
+                .strip()
+                .upper()
+            )
             badge = (st.get("badge") or src_lbl).strip().upper()[:36]
 
         headline = (st.get("headline") or item.get("title") or "").strip()
         raw_card_summary = (st.get("card_summary") or "").strip()
-        if len(raw_card_summary) < 18 or raw_card_summary in {"-", "—", "–", "...", "N/A"}:
-            raw_card_summary = (item.get("summary") or st.get("voiceover") or "").strip()
+        if len(raw_card_summary) < 18 or raw_card_summary in {
+            "-",
+            "—",
+            "–",
+            "...",
+            "N/A",
+        }:
+            raw_card_summary = (
+                item.get("summary") or st.get("voiceover") or ""
+            ).strip()
         card_summary = _truncate_sentences(raw_card_summary, max_chars=175)
         vo = (st.get("voiceover") or f"{headline}. {card_summary}").strip()
-        source_name = (item.get("source_name") or item.get("source") or "Verified Feed").strip()
+        source_name = (
+            item.get("source_name") or item.get("source") or "Verified Feed"
+        ).strip()
 
-        tts_res = synthesize_local_piper(vo, stage_dir / f"audio_{i:02d}.wav", voice_id=resolved_voice)
+        tts_res = synthesize_local_piper(
+            vo, stage_dir / f"audio_{i:02d}.wav", voice_id=resolved_voice
+        )
         dur = max(tts_res.duration_sec + 0.65, 4.5)
         scenes.append(
             {
@@ -304,7 +423,9 @@ def _build_remotion_scenes(
         )
 
     outro_vo = (script.get("outro_voiceover") or locale["outro_body"]).strip()
-    outro_wav = synthesize_local_piper(outro_vo, stage_dir / "audio_99.wav", voice_id=resolved_voice)
+    outro_wav = synthesize_local_piper(
+        outro_vo, stage_dir / "audio_99.wav", voice_id=resolved_voice
+    )
     outro_dur = max(outro_wav.duration_sec + 0.65, 3.2)
     scenes.append(
         {
@@ -333,22 +454,40 @@ def _render_remotion_artifacts(
     print(f"[remotion] Rendering cover thumbnail -> {out_thumb}", flush=True)
     try:
         still_cmd = [
-            "npx", "remotion", "still", "src/index.ts", "ReelCover",
-            str(out_thumb), f"--props={props_json}", "--gl=egl",
+            "npx",
+            "remotion",
+            "still",
+            "src/index.ts",
+            "ReelCover",
+            str(out_thumb),
+            f"--props={props_json}",
+            "--gl=egl",
         ]
         still_proc = subprocess.run(still_cmd, cwd=str(REMOTION_DIR))
         if still_proc.returncode != 0:
-            print(f"[remotion] Warning: thumbnail render exited with {still_proc.returncode}", flush=True)
+            print(
+                f"[remotion] Warning: thumbnail render exited with {still_proc.returncode}",
+                flush=True,
+            )
 
         print(f"[remotion] Rendering animated video -> {out_mp4}", flush=True)
         cmd = [
-            "npx", "remotion", "render", "src/index.ts", "HessenReel",
-            str(out_mp4), f"--props={props_json}",
-            "--concurrency=10", "--jpeg-quality=85", "--gl=egl",
+            "npx",
+            "remotion",
+            "render",
+            "src/index.ts",
+            "HessenReel",
+            str(out_mp4),
+            f"--props={props_json}",
+            "--concurrency=10",
+            "--jpeg-quality=85",
+            "--gl=egl",
         ]
         proc = subprocess.run(cmd, cwd=str(REMOTION_DIR))
         if proc.returncode != 0:
-            raise RuntimeError(f"Remotion render failed with exit code {proc.returncode}")
+            raise RuntimeError(
+                f"Remotion render failed with exit code {proc.returncode}"
+            )
     finally:
         if not keep_stage_files and stage_dir.exists():
             shutil.rmtree(stage_dir, ignore_errors=True)
@@ -383,7 +522,9 @@ def run_animated_from_json(
     if not items_all:
         raise ValueError(f"No items found in {src_path}")
 
-    actual_day = (data.get("day_iso") if isinstance(data, dict) else None) or datetime.now().strftime("%Y-%m-%d")
+    actual_day = (
+        data.get("day_iso") if isinstance(data, dict) else None
+    ) or datetime.now().strftime("%Y-%m-%d")
     try:
         dt = datetime.strptime(actual_day, "%Y-%m-%d")
     except ValueError:
@@ -392,7 +533,9 @@ def run_animated_from_json(
 
     seen_keys = set() if ignore_history else load_seen_keys(resolved_preset)
     selected = (
-        _select_diverse_news(items_all, count=count, exclude_keys=seen_keys, max_police=1)
+        _select_diverse_news(
+            items_all, count=count, exclude_keys=seen_keys, max_police=1
+        )
         if domain_style == "hessen"
         else _select_generic_news(items_all, count=count, exclude_keys=seen_keys)
     )
@@ -402,7 +545,11 @@ def run_animated_from_json(
         for it in selected:
             chosen_keys.update(item_dedup_keys(it))
         prev_files = sorted(
-            (p for p in src_path.parent.glob("news_items_*.json") if p.name < src_path.name),
+            (
+                p
+                for p in src_path.parent.glob("news_items_*.json")
+                if p.name < src_path.name
+            ),
             reverse=True,
         )[:3]
         for prev_path in prev_files:
@@ -410,8 +557,14 @@ def run_animated_from_json(
                 break
             try:
                 prev_raw = json.loads(prev_path.read_text(encoding="utf-8"))
-                prev_items = prev_raw.get("items", []) if isinstance(prev_raw, dict) else prev_raw
-                extra = _select_generic_news(prev_items, count=count - len(selected), exclude_keys=chosen_keys)
+                prev_items = (
+                    prev_raw.get("items", [])
+                    if isinstance(prev_raw, dict)
+                    else prev_raw
+                )
+                extra = _select_generic_news(
+                    prev_items, count=count - len(selected), exclude_keys=chosen_keys
+                )
                 for it in extra:
                     selected.append(it)
                     chosen_keys.update(item_dedup_keys(it))
@@ -424,9 +577,17 @@ def run_animated_from_json(
             )
         raise ValueError(f"No eligible items available in {src_path}")
 
-    detected_lang = detect_language_from_items(selected) if lang == "auto" else lang.lower().split("-")[0]
-    resolved_voice = default_piper_voice_for_lang(detected_lang) if voice_id == "auto" else voice_id
-    locale = _resolve_locale_copy(dt, detected_lang, domain_style, preset, resolved_preset, len(selected))
+    detected_lang = (
+        detect_language_from_items(selected)
+        if lang == "auto"
+        else lang.lower().split("-")[0]
+    )
+    resolved_voice = (
+        default_piper_voice_for_lang(detected_lang) if voice_id == "auto" else voice_id
+    )
+    locale = _resolve_locale_copy(
+        dt, detected_lang, domain_style, preset, resolved_preset, len(selected)
+    )
 
     print(
         f"[pipeline] Input={src_path.name} | Preset={resolved_preset} | Lang={detected_lang.upper()} | Voice={resolved_voice}",
@@ -441,7 +602,9 @@ def run_animated_from_json(
         domain_style=domain_style,
         model=ollama_model,
     )
-    stories_by_idx = {int(s.get("index", i + 1)): s for i, s in enumerate(script.get("stories", []))}
+    stories_by_idx = {
+        int(s.get("index", i + 1)): s for i, s in enumerate(script.get("stories", []))
+    }
 
     run_id = f"run_{resolved_preset}_{actual_day}_{datetime.now().strftime('%H%M%S')}"
     stage_dir = REMOTION_DIR / "public" / run_id
@@ -457,10 +620,22 @@ def run_animated_from_json(
     music_rel, music_vol = stage_music_bed(music_src, stage_dir, run_id)
 
     seed_base = (int(dt.strftime("%Y%m%d")) + len(resolved_preset) * 37) % 10000
-    _generate_story_images(selected, stories_by_idx, stage_dir, domain_style, fmt, image_steps, seed_base)
+    _generate_story_images(
+        selected, stories_by_idx, stage_dir, domain_style, fmt, image_steps, seed_base
+    )
 
     remotion_scenes = _build_remotion_scenes(
-        selected, script, stories_by_idx, locale, preset, resolved_preset, domain_style, resolved_voice, stage_dir, run_id, fps
+        selected,
+        script,
+        stories_by_idx,
+        locale,
+        preset,
+        resolved_preset,
+        domain_style,
+        resolved_voice,
+        stage_dir,
+        run_id,
+        fps,
     )
     first_card = next((s for s in remotion_scenes if s.get("kind") == "card"), None)
     cover_hook = (first_card.get("title") or "").strip() if first_card else ""
@@ -499,7 +674,9 @@ def run_animated_from_json(
     out_thumb = out_dir / f"{stem}_thumbnail.png"
     out_caption = out_dir / f"{stem}_caption.txt"
     props_json = out_dir / f"{stem}_props.json"
-    props_json.write_text(json.dumps(props, ensure_ascii=False, indent=2), encoding="utf-8")
+    props_json.write_text(
+        json.dumps(props, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
 
     _write_master_srt(remotion_scenes, fps=fps, out_srt=out_srt)
     _write_upload_caption(
@@ -518,12 +695,16 @@ def run_animated_from_json(
         shutil.rmtree(saved_assets_dir, ignore_errors=True)
     shutil.copytree(stage_dir, saved_assets_dir)
 
-    _render_remotion_artifacts(props_json, out_thumb, out_mp4, stage_dir, keep_stage_files)
+    _render_remotion_artifacts(
+        props_json, out_thumb, out_mp4, stage_dir, keep_stage_files
+    )
 
     if not ignore_history:
         record_posted_items(resolved_preset, selected, day_iso=actual_day)
 
-    print(f"[remotion] ALL DONE in {time.time() - t_total:.1f}s -> {out_mp4}", flush=True)
+    print(
+        f"[remotion] ALL DONE in {time.time() - t_total:.1f}s -> {out_mp4}", flush=True
+    )
     print(f"[remotion] THUMBNAIL: {out_thumb}", flush=True)
     print(f"[remotion] SRT:       {out_srt}", flush=True)
     print(f"[remotion] CAPTION:   {out_caption}", flush=True)

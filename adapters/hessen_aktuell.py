@@ -37,10 +37,48 @@ TOPIC_LABEL_DE = {
 }
 
 _DANGLING_END_WORDS = {
-    "der", "die", "das", "des", "dem", "den", "ein", "eine", "einer", "eines",
-    "für", "mit", "von", "vom", "zum", "zur", "zu", "im", "in", "am", "an",
-    "auf", "bei", "nach", "über", "unter", "vor", "und", "oder", "sowie", "als",
-    "the", "of", "for", "with", "from", "to", "in", "on", "at", "and", "or",
+    "der",
+    "die",
+    "das",
+    "des",
+    "dem",
+    "den",
+    "ein",
+    "eine",
+    "einer",
+    "eines",
+    "für",
+    "mit",
+    "von",
+    "vom",
+    "zum",
+    "zur",
+    "zu",
+    "im",
+    "in",
+    "am",
+    "an",
+    "auf",
+    "bei",
+    "nach",
+    "über",
+    "unter",
+    "vor",
+    "und",
+    "oder",
+    "sowie",
+    "als",
+    "the",
+    "of",
+    "for",
+    "with",
+    "from",
+    "to",
+    "in",
+    "on",
+    "at",
+    "and",
+    "or",
 }
 
 
@@ -73,7 +111,10 @@ def _truncate_sentences(text: str, max_chars: int = 195) -> str:
         elif not picked:
             cut = s[: max_chars - 1].rsplit(" ", 1)[0].rstrip(",;:-")
             words = cut.split()
-            while len(words) > 4 and words[-1].lower().rstrip(",;:") in _DANGLING_END_WORDS:
+            while (
+                len(words) > 4
+                and words[-1].lower().rstrip(",;:") in _DANGLING_END_WORDS
+            ):
                 words.pop()
             picked = " ".join(words).rstrip(",;:-") + "…"
             break
@@ -132,14 +173,35 @@ def _select_diverse_news(
         title = (it.get("title") or "").strip()
         good_summary = 1 if len(summary) >= 75 else 0
         non_police = 0 if _is_police_item(it) else 1
-        practical = 1 if any(
-            k in (title + " " + summary).lower()
-            for k in [
-                "euro", "zuschuss", "förder", "verkehr", "bahn", "schule",
-                "stadt", "angebot", "warn", "wetter", "kultur", "denkmal", "energie",
-            ]
-        ) else 0
-        return (is_unseen, good_summary, non_police, practical, it.get("published_date") or "")
+        practical = (
+            1
+            if any(
+                k in (title + " " + summary).lower()
+                for k in [
+                    "euro",
+                    "zuschuss",
+                    "förder",
+                    "verkehr",
+                    "bahn",
+                    "schule",
+                    "stadt",
+                    "angebot",
+                    "warn",
+                    "wetter",
+                    "kultur",
+                    "denkmal",
+                    "energie",
+                ]
+            )
+            else 0
+        )
+        return (
+            is_unseen,
+            good_summary,
+            non_police,
+            practical,
+            it.get("published_date") or "",
+        )
 
     ranked = sorted(pool, key=score, reverse=True)
     chosen: list[dict] = []
@@ -148,7 +210,12 @@ def _select_diverse_news(
     used_ids: set[str] = set()
     police_count = 0
 
-    def can_take(it: dict, require_new_city: bool, require_new_topic: bool, enforce_police_cap: bool) -> bool:
+    def can_take(
+        it: dict,
+        require_new_city: bool,
+        require_new_topic: bool,
+        enforce_police_cap: bool,
+    ) -> bool:
         iid = it.get("item_id") or it.get("title")
         if iid in used_ids:
             return False
@@ -201,7 +268,12 @@ def _parse_deadline_date(raw: str) -> datetime | None:
 
 def _clean_job_title_for_speech(title: str) -> str:
     """Turn German job ad gender notation and abbreviations into natural spoken German."""
-    t = re.sub(r"\(\s*[mwdfx]\s*/\s*[mwdfx](?:\s*/\s*[mwdfx])?\s*\)", "", title or "", flags=re.I)
+    t = re.sub(
+        r"\(\s*[mwdfx]\s*/\s*[mwdfx](?:\s*/\s*[mwdfx])?\s*\)",
+        "",
+        title or "",
+        flags=re.I,
+    )
     t = re.sub(r"\bDipl\.\s*-?\s*", "Diplom-", t)
     t = re.sub(r"\s*[:*/_]\s*innen\b", "innen", t)
     t = re.sub(r"\s*[:*/_]\s*in\b", "in", t)
@@ -219,14 +291,26 @@ def _select_diverse_jobs(
     min_days_left: int = 3,
 ) -> list[dict]:
     """Select active jobs across distinct Hessian cities with >= min_days_left before deadline."""
-    ref_day = (today_dt or datetime.now()).replace(hour=0, minute=0, second=0, microsecond=0)
+    ref_day = (today_dt or datetime.now()).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
 
     def days_left(it: dict) -> int | None:
         dl = _parse_deadline_date(it.get("deadline") or "")
         return (dl - ref_day).days if dl is not None else None
 
-    active = [it for it in items if (days_left(it) is None or (days_left(it) or 0) >= min_days_left)]
-    pool = active if len(active) >= count else [it for it in items if (days_left(it) is None or (days_left(it) or 0) >= 1)]
+    active = [
+        it
+        for it in items
+        if (days_left(it) is None or (days_left(it) or 0) >= min_days_left)
+    ]
+    pool = (
+        active
+        if len(active) >= count
+        else [
+            it for it in items if (days_left(it) is None or (days_left(it) or 0) >= 1)
+        ]
+    )
     if len(pool) < count:
         pool = list(items)
 

@@ -65,7 +65,9 @@ def _fallback_prompt(item: dict[str, Any], site_type: str) -> str:
     )
 
 
-def _compact_item_for_director(item: dict[str, Any], index: int, site_type: str) -> dict[str, Any]:
+def _compact_item_for_director(
+    item: dict[str, Any], index: int, site_type: str
+) -> dict[str, Any]:
     title = _strip_bureau_prefixes(str(item.get("title") or ""))
     summary = _strip_bureau_prefixes(str(item.get("summary") or ""))[:320]
     hint_parts = [
@@ -87,7 +89,9 @@ def _compact_item_for_director(item: dict[str, Any], index: int, site_type: str)
 
 
 @contextmanager
-def gpu_lock(lock_path: Path = DEFAULT_GPU_LOCK, non_blocking: bool = False) -> Iterator[bool]:
+def gpu_lock(
+    lock_path: Path = DEFAULT_GPU_LOCK, non_blocking: bool = False
+) -> Iterator[bool]:
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with lock_path.open("w", encoding="utf-8") as handle:
         flags = fcntl.LOCK_EX | (fcntl.LOCK_NB if non_blocking else 0)
@@ -140,7 +144,11 @@ def illustrate_items(
     """
     selected = items[:max_items] if max_items > 0 else list(items)
     output_dir.mkdir(parents=True, exist_ok=True)
-    search_caches = [d for d in (cache_dirs or []) if d.is_dir() and d.resolve() != output_dir.resolve()]
+    search_caches = [
+        d
+        for d in (cache_dirs or [])
+        if d.is_dir() and d.resolve() != output_dir.resolve()
+    ]
 
     existing = 0
     cached = 0
@@ -179,7 +187,10 @@ def illustrate_items(
 
     with gpu_lock(lock_path=lock_path, non_blocking=non_blocking_lock) as acquired:
         if not acquired:
-            print("[site_illustrator] GPU lock busy (video render active); skipping generation.", flush=True)
+            print(
+                "[site_illustrator] GPU lock busy (video render active); skipping generation.",
+                flush=True,
+            )
             return {
                 "total": len(seen_files),
                 "existing": existing,
@@ -198,7 +209,9 @@ def illustrate_items(
         # Phase 1: Design ALL English editorial prompts with Ollama, then immediately unload Ollama.
         prompts_for_gpu: list[tuple[str, Path]] = []
         with ensure_ollama_running() as available:
-            chosen_model = pick_best_model(available, preferred=model or DEFAULT_OLLAMA_MODEL)
+            chosen_model = pick_best_model(
+                available, preferred=model or DEFAULT_OLLAMA_MODEL
+            )
             for offset in range(0, len(missing), DEFAULT_CHUNK_SIZE):
                 chunk = missing[offset : offset + DEFAULT_CHUNK_SIZE]
                 compact = [
@@ -212,11 +225,16 @@ def illustrate_items(
                     timeout=240,
                 )
                 for idx, (it, out_path) in enumerate(chunk):
-                    prompt = (directed.get(idx + 1) or "").strip() or _fallback_prompt(it, site_type)
+                    prompt = (directed.get(idx + 1) or "").strip() or _fallback_prompt(
+                        it, site_type
+                    )
                     prompts_for_gpu.append((prompt, out_path))
 
         # Phase 2: Render all missing illustrations in ONE Stable Diffusion model load.
-        seed_base = int(hashlib.sha256(str(output_dir).encode("utf-8")).hexdigest()[:6], 16) % 100000
+        seed_base = (
+            int(hashlib.sha256(str(output_dir).encode("utf-8")).hexdigest()[:6], 16)
+            % 100000
+        )
         generated_paths = generate_images_batch(
             prompts=prompts_for_gpu,
             fmt="web16:9",
@@ -239,15 +257,48 @@ def illustrate_items(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Generate local 16:9 WebP AI illustrations for website news/jobs.")
-    parser.add_argument("--input", required=True, type=Path, help="Input JSON file containing items/jobs list")
-    parser.add_argument("--output-dir", required=True, type=Path, help="Destination directory for ai_<hash>.webp files")
-    parser.add_argument("--site-type", choices=("crypto", "hessen_news", "hessen_jobs"), default="crypto")
-    parser.add_argument("--cache-dir", action="append", default=[], type=Path, help="Optional previous-day cache directories (repeatable)")
-    parser.add_argument("--max-items", type=int, default=12, help="Max items to illustrate (0 = all)")
-    parser.add_argument("--steps", type=int, default=DEFAULT_WEB_STEPS, help="Diffusion steps (default 20)")
+    parser = argparse.ArgumentParser(
+        description="Generate local 16:9 WebP AI illustrations for website news/jobs."
+    )
+    parser.add_argument(
+        "--input",
+        required=True,
+        type=Path,
+        help="Input JSON file containing items/jobs list",
+    )
+    parser.add_argument(
+        "--output-dir",
+        required=True,
+        type=Path,
+        help="Destination directory for ai_<hash>.webp files",
+    )
+    parser.add_argument(
+        "--site-type",
+        choices=("crypto", "hessen_news", "hessen_jobs"),
+        default="crypto",
+    )
+    parser.add_argument(
+        "--cache-dir",
+        action="append",
+        default=[],
+        type=Path,
+        help="Optional previous-day cache directories (repeatable)",
+    )
+    parser.add_argument(
+        "--max-items", type=int, default=12, help="Max items to illustrate (0 = all)"
+    )
+    parser.add_argument(
+        "--steps",
+        type=int,
+        default=DEFAULT_WEB_STEPS,
+        help="Diffusion steps (default 20)",
+    )
     parser.add_argument("--model", default=None, help="Optional Ollama model override")
-    parser.add_argument("--non-blocking", action="store_true", help="Exit cleanly if GPU lock is currently held")
+    parser.add_argument(
+        "--non-blocking",
+        action="store_true",
+        help="Exit cleanly if GPU lock is currently held",
+    )
     args = parser.parse_args(argv)
 
     if not args.input.is_file():

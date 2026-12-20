@@ -18,7 +18,11 @@ from adapters.hessen_aktuell import (
     _truncate_sentences,
 )
 from engine.audio_bed import get_music_attribution, resolve_music_track, stage_music_bed
-from engine.captions import _build_word_karaoke_chunks, _write_master_srt, _write_upload_caption
+from engine.captions import (
+    _build_word_karaoke_chunks,
+    _write_master_srt,
+    _write_upload_caption,
+)
 from engine.history import load_seen_keys, record_posted_items
 from engine.image_gen import DEFAULT_IMAGE_STEPS, generate_images_batch
 from engine.remotion_pipeline import REMOTION_DIR, _render_remotion_artifacts
@@ -52,7 +56,9 @@ def _build_job_scenes(
     for i, job in enumerate(selected, start=1):
         location = (job.get("location") or "Hessen").strip()
         raw_title = (job.get("title") or "Stellenangebot").strip()
-        title_display = re.sub(r"\s*([:*_])\s*(in|innen|r)\b", r"\1\2", raw_title, flags=re.IGNORECASE)
+        title_display = re.sub(
+            r"\s*([:*_])\s*(in|innen|r)\b", r"\1\2", raw_title, flags=re.IGNORECASE
+        )
         employer = (job.get("employer") or "Öffentlicher Dienst").strip()
         dept = (job.get("department") or "").strip()
         pay = (job.get("pay_grade") or "").strip()
@@ -79,7 +85,9 @@ def _build_job_scenes(
             vo_parts.append(f"Die Vergütung erfolgt nach {pay}.")
         vo = " ".join(vo_parts)
 
-        tts_res = synthesize_local_piper(vo, stage_dir / f"audio_{i:02d}.wav", voice_id=resolved_voice)
+        tts_res = synthesize_local_piper(
+            vo, stage_dir / f"audio_{i:02d}.wav", voice_id=resolved_voice
+        )
         dur = max(tts_res.duration_sec + 0.65, 4.5)
         scenes.append(
             {
@@ -98,7 +106,9 @@ def _build_job_scenes(
         )
 
     outro_vo = "Jeden Morgen neue Jobs im öffentlichen Dienst in Hessen — abonniere für das nächste Update und klick den Link im Profil!"
-    outro_wav = synthesize_local_piper(outro_vo, stage_dir / "audio_99.wav", voice_id=resolved_voice)
+    outro_wav = synthesize_local_piper(
+        outro_vo, stage_dir / "audio_99.wav", voice_id=resolved_voice
+    )
     outro_dur = max(outro_wav.duration_sec + 0.65, 3.2)
     scenes.append(
         {
@@ -145,14 +155,18 @@ def run_full_local_hessen_jobs_reel(
     total_open = int(data.get("count") or len(items_all))
 
     seen_keys = set() if ignore_history else load_seen_keys("hessen_jobs")
-    selected = _select_diverse_jobs(items_all, count=count, exclude_keys=seen_keys, today_dt=dt, min_days_left=3)
+    selected = _select_diverse_jobs(
+        items_all, count=count, exclude_keys=seen_keys, today_dt=dt, min_days_left=3
+    )
     if not selected:
         raise ValueError(f"No active job items available in {JOBS_DATA_FILE}")
 
     preset = load_preset("hessen_aktuell")
     width, height = FORMAT_DIMENSIONS.get(fmt, (1080, 1920))
     fps = 30
-    resolved_voice = default_piper_voice_for_lang("de") if voice_id == "auto" else voice_id
+    resolved_voice = (
+        default_piper_voice_for_lang("de") if voice_id == "auto" else voice_id
+    )
     jobs_website = f"{preset.get('website', 'sandro-abashishvili.de/hessen-aktuell').rstrip('/')}/jobs"
 
     print(
@@ -179,23 +193,41 @@ def run_full_local_hessen_jobs_reel(
         "Minimalist moody blue-hour architectural view of a modern German civic building and plaza in Hesse at dusk, "
         "calm deep navy evening sky, subtle warm office window lights, clean editorial photography, no text"
     )
-    img_jobs: list[tuple[str, Path]] = [(intro_prompt, stage_dir / "scene_00_intro.png")]
+    img_jobs: list[tuple[str, Path]] = [
+        (intro_prompt, stage_dir / "scene_00_intro.png")
+    ]
     for i, job in enumerate(selected, start=1):
         city = (job.get("location") or "Hessen").strip()
-        p = directed.get(i) or f"Modern bright German municipal office interior in {city}, clean contemporary architecture, natural daylight, editorial photography, no text"
+        p = (
+            directed.get(i)
+            or f"Modern bright German municipal office interior in {city}, clean contemporary architecture, natural daylight, editorial photography, no text"
+        )
         img_jobs.append((p, stage_dir / f"scene_{i:02d}_story.png"))
 
     seed_base = (int(dt.strftime("%Y%m%d")) + 709) % 10000
     generate_images_batch(img_jobs, fmt=fmt, steps=image_steps, seed_base=seed_base)
 
     remotion_scenes = _build_job_scenes(
-        selected, img_jobs, date_badge, date_spoken, jobs_website, resolved_voice, stage_dir, run_id, fps
+        selected,
+        img_jobs,
+        date_badge,
+        date_spoken,
+        jobs_website,
+        resolved_voice,
+        stage_dir,
+        run_id,
+        fps,
     )
     first_card = next((s for s in remotion_scenes if s.get("kind") == "card"), None)
     raw_hook = (first_card.get("title") or "").strip() if first_card else ""
     from engine.captions import _short_job_hook
+
     clean_hook = _short_job_hook(raw_hook, max_len=44)
-    cover_hook = clean_hook if clean_hook else f"{len(selected)} neue Jobs im öffentlichen Dienst"
+    cover_hook = (
+        clean_hook
+        if clean_hook
+        else f"{len(selected)} neue Jobs im öffentlichen Dienst"
+    )
     visual = resolve_daily_visual_recipe("hessen_jobs", dt, preset["theme"])
     print(
         f"[visual] Layout={visual['layoutVariant']} | Subtitles={visual['subtitleStyle']} | "
@@ -231,7 +263,9 @@ def run_full_local_hessen_jobs_reel(
     out_thumb = out_dir / f"{stem}_thumbnail.png"
     out_caption = out_dir / f"{stem}_caption.txt"
     props_json = out_dir / f"{stem}_props.json"
-    props_json.write_text(json.dumps(props, ensure_ascii=False, indent=2), encoding="utf-8")
+    props_json.write_text(
+        json.dumps(props, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
 
     _write_master_srt(remotion_scenes, fps=fps, out_srt=out_srt)
     _write_upload_caption(
@@ -250,12 +284,16 @@ def run_full_local_hessen_jobs_reel(
         shutil.rmtree(saved_assets_dir, ignore_errors=True)
     shutil.copytree(stage_dir, saved_assets_dir)
 
-    _render_remotion_artifacts(props_json, out_thumb, out_mp4, stage_dir, keep_stage_files)
+    _render_remotion_artifacts(
+        props_json, out_thumb, out_mp4, stage_dir, keep_stage_files
+    )
 
     if not ignore_history:
         record_posted_items("hessen_jobs", selected, day_iso=actual_day)
 
-    print(f"[remotion] ALL DONE in {time.time() - t_total:.1f}s -> {out_mp4}", flush=True)
+    print(
+        f"[remotion] ALL DONE in {time.time() - t_total:.1f}s -> {out_mp4}", flush=True
+    )
     print(f"[remotion] THUMBNAIL: {out_thumb}", flush=True)
     print(f"[remotion] SRT:       {out_srt}", flush=True)
     print(f"[remotion] CAPTION:   {out_caption}", flush=True)

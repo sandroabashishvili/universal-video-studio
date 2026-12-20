@@ -19,22 +19,39 @@ from publisher.facebook_uploader import (
     find_latest_videos_for_page,
 )
 
-DEFAULT_IG_UPLOAD_HISTORY = Path("/mnt/s/Video_Studio/state/instagram_upload_history.json")
+DEFAULT_IG_UPLOAD_HISTORY = Path(
+    "/mnt/s/Video_Studio/state/instagram_upload_history.json"
+)
 RCLONE_TEMP_DIR = "gdrive:Backups/Video_Studio_Temp"
 
 
-def format_instagram_caption(caption_path: Path, fallback_title: str = "Daily Update") -> str:
+def format_instagram_caption(
+    caption_path: Path, fallback_title: str = "Daily Update"
+) -> str:
     """Build a compact, mobile-clean Instagram Reels caption (no dead URLs, no duplicate headline)."""
     if not caption_path.exists():
         return fallback_title[:2200]
 
     raw = caption_path.read_text(encoding="utf-8").strip()
-    title_match = re.search(r"^(?:TITEL|TITLE):\s*\n(.+?)(?:\n\n|\Z)", raw, flags=re.MULTILINE | re.DOTALL)
-    desc_match = re.search(r"^(?:BESCHREIBUNG|DESCRIPTION):\s*\n(.+)\Z", raw, flags=re.MULTILINE | re.DOTALL)
+    title_match = re.search(
+        r"^(?:TITEL|TITLE):\s*\n(.+?)(?:\n\n|\Z)", raw, flags=re.MULTILINE | re.DOTALL
+    )
+    desc_match = re.search(
+        r"^(?:BESCHREIBUNG|DESCRIPTION):\s*\n(.+)\Z",
+        raw,
+        flags=re.MULTILINE | re.DOTALL,
+    )
 
-    title_line = re.sub(r"\s+", " ", title_match.group(1)).strip() if title_match else fallback_title
+    title_line = (
+        re.sub(r"\s+", " ", title_match.group(1)).strip()
+        if title_match
+        else fallback_title
+    )
     desc_text = desc_match.group(1).strip() if desc_match else raw
-    is_german = bool(re.search(r"^(?:TITEL|BESCHREIBUNG):", raw, flags=re.MULTILINE)) or "Hinweis:" in desc_text
+    is_german = (
+        bool(re.search(r"^(?:TITEL|BESCHREIBUNG):", raw, flags=re.MULTILINE))
+        or "Hinweis:" in desc_text
+    )
 
     # Extract concise header ("Brand · Date") from "Headline | Brand (Date)" so first bullet is never duplicated
     if "|" in title_line:
@@ -51,7 +68,9 @@ def format_instagram_caption(caption_path: Path, fallback_title: str = "Daily Up
         if not s:
             continue
         if s.startswith("•"):
-            clean_b = re.sub(r"\s*\((?:Quelle|Source):[^)]*\)\s*$", "", s, flags=re.IGNORECASE).strip()
+            clean_b = re.sub(
+                r"\s*\((?:Quelle|Source):[^)]*\)\s*$", "", s, flags=re.IGNORECASE
+            ).strip()
             bullets.append(clean_b)
         elif s.startswith(("Hinweis:", "Note:", "Musik:", "Music:")):
             notice_lines.append(s)
@@ -70,7 +89,11 @@ def format_instagram_caption(caption_path: Path, fallback_title: str = "Daily Up
     if "#reels" not in seen_tags:
         tags.append("#Reels")
 
-    cta = "Alle Details & Originalquellen: Link in der Bio" if is_german else "Full details & live dashboard: Link in bio"
+    cta = (
+        "Alle Details & Originalquellen: Link in der Bio"
+        if is_german
+        else "Full details & live dashboard: Link in bio"
+    )
     sections: list[str] = [header]
     if bullets:
         sections.append("\n".join(bullets))
@@ -81,7 +104,9 @@ def format_instagram_caption(caption_path: Path, fallback_title: str = "Daily Up
     return "\n\n".join(sections)[:2200]
 
 
-def load_ig_upload_history(path: Path = DEFAULT_IG_UPLOAD_HISTORY) -> dict[str, dict[str, Any]]:
+def load_ig_upload_history(
+    path: Path = DEFAULT_IG_UPLOAD_HISTORY,
+) -> dict[str, dict[str, Any]]:
     if not path.exists():
         return {}
     try:
@@ -127,7 +152,9 @@ def load_instagram_credentials(
     ig_id = str(info.get("instagram_user_id") or "").strip()
     if not ig_id:
         return None
-    ig_username = str(info.get("instagram_username") or PAGE_PROFILES[page_key]["label"]).strip()
+    ig_username = str(
+        info.get("instagram_username") or PAGE_PROFILES[page_key]["label"]
+    ).strip()
     page_tok = str(info.get("access_token") or "").strip()
     user_tok = str((data.get("meta_user") or {}).get("access_token") or "").strip()
     token = page_tok or user_tok
@@ -136,14 +163,19 @@ def load_instagram_credentials(
     return ig_id, ig_username, token
 
 
-def verify_instagram_tokens(tokens_path: Path = DEFAULT_FB_TOKENS_FILE, timeout: int = 20) -> bool:
+def verify_instagram_tokens(
+    tokens_path: Path = DEFAULT_FB_TOKENS_FILE, timeout: int = 20
+) -> bool:
     """Verify configured Instagram Business accounts live against Meta Graph API."""
     found_any = False
     all_ok = True
     for page_key in PAGE_PROFILES:
         creds = load_instagram_credentials(page_key, tokens_path=tokens_path)
         if not creds:
-            print(f"[instagram] SKIP: {page_key} has no linked Instagram Business account yet.", flush=True)
+            print(
+                f"[instagram] SKIP: {page_key} has no linked Instagram Business account yet.",
+                flush=True,
+            )
             continue
         found_any = True
         ig_id, ig_username, token = creds
@@ -173,18 +205,39 @@ def stage_video_to_temp_url(src: Path) -> tuple[str, str]:
     remote_path = f"{RCLONE_TEMP_DIR}/{stamp}_{src.name}"
     try:
         subprocess.run(
-            ["rclone", "copyto", "--contimeout", "20s", "--timeout", "60s", str(src), remote_path],
+            [
+                "rclone",
+                "copyto",
+                "--contimeout",
+                "20s",
+                "--timeout",
+                "60s",
+                str(src),
+                remote_path,
+            ],
             check=True,
             timeout=420,
         )
         link = subprocess.check_output(
-            ["rclone", "link", "--contimeout", "15s", "--timeout", "30s", "--low-level-retries", "8", remote_path],
+            [
+                "rclone",
+                "link",
+                "--contimeout",
+                "15s",
+                "--timeout",
+                "30s",
+                "--low-level-retries",
+                "8",
+                remote_path,
+            ],
             text=True,
             timeout=180,
         ).strip()
         match = re.search(r"[?&]id=([A-Za-z0-9_-]+)|/d/([A-Za-z0-9_-]+)", link)
         if not match:
-            raise RuntimeError(f"Could not extract Google Drive file ID from rclone link: {link}")
+            raise RuntimeError(
+                f"Could not extract Google Drive file ID from rclone link: {link}"
+            )
         file_id = match.group(1) or match.group(2)
         direct_url = f"https://drive.usercontent.google.com/download?id={file_id}&export=download&confirm=t"
         return remote_path, direct_url
@@ -196,7 +249,12 @@ def stage_video_to_temp_url(src: Path) -> tuple[str, str]:
 def cleanup_temp_remote(remote_path: str) -> None:
     if not remote_path:
         return
-    subprocess.run(["rclone", "deletefile", remote_path], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(
+        ["rclone", "deletefile", remote_path],
+        check=False,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
 
 
 def _wait_for_container_ready(
@@ -220,7 +278,9 @@ def _wait_for_container_ready(
         if status_code in {"ERROR", "EXPIRED"}:
             raise RuntimeError(f"Instagram container {container_id} failed: {data}")
         time.sleep(poll_interval)
-    raise TimeoutError(f"Timed out waiting for Instagram container {container_id} to finish processing.")
+    raise TimeoutError(
+        f"Timed out waiting for Instagram container {container_id} to finish processing."
+    )
 
 
 def upload_reel_to_instagram(
@@ -239,7 +299,10 @@ def upload_reel_to_instagram(
     history = load_ig_upload_history(history_path)
     if not force and str(src) in history:
         prev = history[str(src)]
-        print(f"[instagram] Already uploaded: {src.name} -> {prev.get('url')} (skipping)", flush=True)
+        print(
+            f"[instagram] Already uploaded: {src.name} -> {prev.get('url')} (skipping)",
+            flush=True,
+        )
         return prev.get("media_id")
 
     creds = load_instagram_credentials(page_key, tokens_path=tokens_path)
@@ -249,17 +312,29 @@ def upload_reel_to_instagram(
     if dry_run:
         target = f"@{creds[1]} ({creds[0]})" if creds else f"NOT LINKED ({page_key})"
         print(f"[instagram][DRY-RUN] Account: {target}", flush=True)
-        print(f"[instagram][DRY-RUN] Video:   {src.name} ({src.stat().st_size / (1024 * 1024):.1f} MB)", flush=True)
-        print(f"[instagram][DRY-RUN] Caption: {caption[:140].replace(chr(10), ' ')}...", flush=True)
+        print(
+            f"[instagram][DRY-RUN] Video:   {src.name} ({src.stat().st_size / (1024 * 1024):.1f} MB)",
+            flush=True,
+        )
+        print(
+            f"[instagram][DRY-RUN] Caption: {caption[:140].replace(chr(10), ' ')}...",
+            flush=True,
+        )
         return None
 
     if not creds:
-        print(f"[instagram] Skipping {src.name}: no linked Instagram account for '{page_key}'.", flush=True)
+        print(
+            f"[instagram] Skipping {src.name}: no linked Instagram account for '{page_key}'.",
+            flush=True,
+        )
         return None
 
     ig_id, ig_username, token = creds
     remote_path = ""
-    print(f"[instagram] Publishing Reel {src.name} -> @{ig_username} ({ig_id})...", flush=True)
+    print(
+        f"[instagram] Publishing Reel {src.name} -> @{ig_username} ({ig_id})...",
+        flush=True,
+    )
     try:
         # Step 1: Stage temporarily to user's own Google Drive so Meta pulls asynchronously (avoids 30s rupload timeout)
         remote_path, direct_url = stage_video_to_temp_url(src)
@@ -276,7 +351,9 @@ def upload_reel_to_instagram(
             },
             timeout=30,
         )
-        create_data = _raise_for_meta_error(r_create, "instagram create async reels container")
+        create_data = _raise_for_meta_error(
+            r_create, "instagram create async reels container"
+        )
         container_id = str(create_data["id"])
 
         # Step 3: Poll until Meta finishes background transcoding
@@ -288,7 +365,9 @@ def upload_reel_to_instagram(
             data={"creation_id": container_id, "access_token": token},
             timeout=60,
         )
-        pub_data = _raise_for_meta_error(r_pub, f"instagram media_publish ({container_id})")
+        pub_data = _raise_for_meta_error(
+            r_pub, f"instagram media_publish ({container_id})"
+        )
         media_id = str(pub_data["id"])
     finally:
         cleanup_temp_remote(remote_path)
@@ -306,7 +385,9 @@ def upload_reel_to_instagram(
         pass
 
     final_url = permalink or f"https://www.instagram.com/{ig_username}/"
-    print(f"[instagram] Published Reel OK: {final_url} (media_id={media_id})", flush=True)
+    print(
+        f"[instagram] Published Reel OK: {final_url} (media_id={media_id})", flush=True
+    )
     save_ig_upload_record(
         src,
         page_key=page_key,

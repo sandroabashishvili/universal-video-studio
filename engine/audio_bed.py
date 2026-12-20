@@ -35,7 +35,8 @@ def resolve_music_track(
     if not music_dir.exists():
         return None
     tracks = sorted(
-        f for f in music_dir.iterdir()
+        f
+        for f in music_dir.iterdir()
         if f.is_file() and f.suffix.lower() in _MUSIC_EXTS and f.stat().st_size > 4096
     )
     if not tracks:
@@ -79,9 +80,21 @@ def stage_music_bed(
     )
     proc = subprocess.run(
         [
-            "ffmpeg", "-y", "-i", str(music_src),
-            "-vn", "-af", af,
-            "-ar", "44100", "-ac", "2", "-c:a", "aac", "-b:a", "192k",
+            "ffmpeg",
+            "-y",
+            "-i",
+            str(music_src),
+            "-vn",
+            "-af",
+            af,
+            "-ar",
+            "44100",
+            "-ac",
+            "2",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
             str(dst_m4a),
         ],
         stdout=subprocess.DEVNULL,

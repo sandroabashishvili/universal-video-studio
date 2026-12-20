@@ -37,7 +37,9 @@ CHANNEL_PROFILES: dict[str, dict[str, Any]] = {
 }
 
 
-def _align_title_with_shorts_midpoint(caption_path: Path, title: str, description: str) -> str:
+def _align_title_with_shorts_midpoint(
+    caption_path: Path, title: str, description: str
+) -> str:
     """YouTube Shorts ignores API custom thumbnails and picks a ~50% midpoint frame (Story #2 in a 3-story clip).
 
     When a sibling *_props.json has 3+ story cards, align the YouTube title with the middle card so the
@@ -45,14 +47,20 @@ def _align_title_with_shorts_midpoint(caption_path: Path, title: str, descriptio
     """
     if not caption_path.name.endswith("_caption.txt"):
         return title
-    props_path = caption_path.with_name(caption_path.name.replace("_caption.txt", "_props.json"))
+    props_path = caption_path.with_name(
+        caption_path.name.replace("_caption.txt", "_props.json")
+    )
     if not props_path.exists():
         return title
     try:
         props = json.loads(props_path.read_text(encoding="utf-8"))
     except Exception:
         return title
-    cards = [s for s in props.get("scenes", []) if isinstance(s, dict) and s.get("kind") == "card"]
+    cards = [
+        s
+        for s in props.get("scenes", [])
+        if isinstance(s, dict) and s.get("kind") == "card"
+    ]
     if len(cards) < 3:
         return title
 
@@ -62,11 +70,18 @@ def _align_title_with_shorts_midpoint(caption_path: Path, title: str, descriptio
         return title
 
     # Clean stray space before German gender colons/stars
-    mid_title = re.sub(r"\s+([:*_](?:in|innen|r|n)\b)", r"\1", mid_title, flags=re.IGNORECASE)
+    mid_title = re.sub(
+        r"\s+([:*_](?:in|innen|r|n)\b)", r"\1", mid_title, flags=re.IGNORECASE
+    )
     badge = str(mid.get("badge") or "")
     low_name = caption_path.name.lower()
     if "hessen_jobs" in low_name or "STELLENANGEBOT" in badge.upper():
-        cleaned = re.sub(r"\s*\((?:m/w/d|w/m/d|d/m/w|m/w/x|w/m/x|d/w/m)\)", "", mid_title, flags=re.IGNORECASE)
+        cleaned = re.sub(
+            r"\s*\((?:m/w/d|w/m/d|d/m/w|m/w/x|w/m/x|d/w/m)\)",
+            "",
+            mid_title,
+            flags=re.IGNORECASE,
+        )
         cleaned = re.sub(r"\s+", " ", cleaned).strip(" ,;:-")
         if len(cleaned) > 48:
             cleaned = cleaned[:48].rsplit(" ", 1)[0].rstrip(" ,;:-/")
@@ -76,27 +91,47 @@ def _align_title_with_shorts_midpoint(caption_path: Path, title: str, descriptio
         if cleaned and city:
             return f"{cleaned} ({city}) + {extra} Jobs in Hessen"
         return f"{cleaned or mid_title} — Jobs in Hessen"
-    if "smartsignalhub" in low_name or "crypto" in low_name or "#Bitcoin" in description:
+    if (
+        "smartsignalhub" in low_name
+        or "crypto" in low_name
+        or "#Bitcoin" in description
+    ):
         return f"{mid_title} — What Traders Are Watching"
     if "hessen" in low_name:
         return f"{mid_title} — Hessen Aktuell"
     return mid_title
 
 
-def parse_caption_file(caption_path: Path, fallback_title: str = "Daily Update") -> dict[str, Any]:
+def parse_caption_file(
+    caption_path: Path, fallback_title: str = "Daily Update"
+) -> dict[str, Any]:
     """Parse generated *_caption.txt into YouTube title (<=100 chars), description, and tags."""
     if not caption_path.exists():
         return {"title": fallback_title[:100], "description": "", "tags": []}
 
     raw = caption_path.read_text(encoding="utf-8").strip()
-    title_match = re.search(r"^(?:TITEL|TITLE):\s*\n(.+?)(?:\n\n|\Z)", raw, flags=re.MULTILINE | re.DOTALL)
-    desc_match = re.search(r"^(?:BESCHREIBUNG|DESCRIPTION):\s*\n(.+)\Z", raw, flags=re.MULTILINE | re.DOTALL)
+    title_match = re.search(
+        r"^(?:TITEL|TITLE):\s*\n(.+?)(?:\n\n|\Z)", raw, flags=re.MULTILINE | re.DOTALL
+    )
+    desc_match = re.search(
+        r"^(?:BESCHREIBUNG|DESCRIPTION):\s*\n(.+)\Z",
+        raw,
+        flags=re.MULTILINE | re.DOTALL,
+    )
 
-    title = re.sub(r"\s+", " ", title_match.group(1)).strip() if title_match else fallback_title
+    title = (
+        re.sub(r"\s+", " ", title_match.group(1)).strip()
+        if title_match
+        else fallback_title
+    )
     description = desc_match.group(1).strip() if desc_match else raw
     title = _align_title_with_shorts_midpoint(caption_path, title, description)
-    is_german = bool(re.search(r"^(?:TITEL|BESCHREIBUNG):", raw, flags=re.MULTILINE)) or "Hinweis:" in description
+    is_german = (
+        bool(re.search(r"^(?:TITEL|BESCHREIBUNG):", raw, flags=re.MULTILINE))
+        or "Hinweis:" in description
+    )
     profile_cta = "Link im Kanalprofil" if is_german else "Link in channel profile"
+
     # YouTube Shorts disables clickable URLs inside descriptions; point viewers to clickable channel profile links
     # while keeping Creative Commons / license attribution URLs intact.
     def _replace_non_license_url(match: re.Match[str]) -> str:
@@ -131,7 +166,9 @@ def parse_caption_file(caption_path: Path, fallback_title: str = "Daily Update")
     return {"title": title, "description": description[:4900], "tags": tags}
 
 
-def load_upload_history(path: Path = DEFAULT_UPLOAD_HISTORY) -> dict[str, dict[str, Any]]:
+def load_upload_history(
+    path: Path = DEFAULT_UPLOAD_HISTORY,
+) -> dict[str, dict[str, Any]]:
     if not path.exists():
         return {}
     try:
@@ -208,7 +245,9 @@ def _get_authenticated_service(
                     f"YouTube OAuth client secret not found at {client_secret_path}. "
                     "Download your Desktop OAuth JSON from Google Cloud Console and save it there."
                 )
-            flow = InstalledAppFlow.from_client_secrets_file(str(client_secret_path), YOUTUBE_SCOPES)
+            flow = InstalledAppFlow.from_client_secrets_file(
+                str(client_secret_path), YOUTUBE_SCOPES
+            )
             print(
                 f"[youtube] Opening local OAuth login for '{profile['label']}' "
                 f"(select Brand Account '{profile['label']}' in browser!)...",
@@ -227,7 +266,9 @@ def _get_authenticated_service(
     me = service.channels().list(part="snippet", mine=True).execute()
     items = me.get("items") or []
     if not items:
-        raise RuntimeError(f"Authorized Google account has no YouTube channel for '{channel_key}'.")
+        raise RuntimeError(
+            f"Authorized Google account has no YouTube channel for '{channel_key}'."
+        )
 
     actual_id = items[0]["id"]
     actual_title = items[0]["snippet"]["title"]
@@ -273,7 +314,10 @@ def upload_video_to_youtube(
     history = load_upload_history(history_path)
     if not force and str(src) in history:
         prev = history[str(src)]
-        print(f"[youtube] Already uploaded: {src.name} -> {prev.get('url')} (skipping)", flush=True)
+        print(
+            f"[youtube] Already uploaded: {src.name} -> {prev.get('url')} (skipping)",
+            flush=True,
+        )
         return prev.get("video_id")
 
     profile = CHANNEL_PROFILES[channel_key]
@@ -284,12 +328,21 @@ def upload_video_to_youtube(
     effective_privacy = "private" if publish_at else privacy
     meta = parse_caption_file(caption_txt, fallback_title=src.stem)
     if dry_run:
-        print(f"[youtube][DRY-RUN] Channel: {profile['label']} ({profile['expected_channel_id']})", flush=True)
+        print(
+            f"[youtube][DRY-RUN] Channel: {profile['label']} ({profile['expected_channel_id']})",
+            flush=True,
+        )
         sched_note = f" | PublishAt: {publish_at}" if publish_at else ""
-        print(f"[youtube][DRY-RUN] Video:   {src.name} | Privacy: {effective_privacy}{sched_note}", flush=True)
+        print(
+            f"[youtube][DRY-RUN] Video:   {src.name} | Privacy: {effective_privacy}{sched_note}",
+            flush=True,
+        )
         print(f"[youtube][DRY-RUN] Title:   {meta['title']}", flush=True)
         print(f"[youtube][DRY-RUN] Tags:    {', '.join(meta['tags'][:8])}", flush=True)
-        print(f"[youtube][DRY-RUN] SRT:     {srt_file.exists()} | Thumb: {thumb_file.exists()}", flush=True)
+        print(
+            f"[youtube][DRY-RUN] SRT:     {srt_file.exists()} | Thumb: {thumb_file.exists()}",
+            flush=True,
+        )
         return None
 
     from googleapiclient.http import MediaFileUpload
@@ -322,21 +375,31 @@ def upload_video_to_youtube(
     }
 
     sched_log = f", publishAt={publish_at}" if publish_at else ""
-    print(f"[youtube] Uploading {src.name} -> {profile['label']} (privacy={effective_privacy}{sched_log})...", flush=True)
-    media = MediaFileUpload(str(src), mimetype="video/mp4", chunksize=4 * 1024 * 1024, resumable=True)
+    print(
+        f"[youtube] Uploading {src.name} -> {profile['label']} (privacy={effective_privacy}{sched_log})...",
+        flush=True,
+    )
+    media = MediaFileUpload(
+        str(src), mimetype="video/mp4", chunksize=4 * 1024 * 1024, resumable=True
+    )
     req = service.videos().insert(part="snippet,status", body=body, media_body=media)
     response = None
     while response is None:
         status, response = req.next_chunk()
         if status:
-            print(f"[youtube] Upload progress: {int(status.progress() * 100)}%", flush=True)
+            print(
+                f"[youtube] Upload progress: {int(status.progress() * 100)}%",
+                flush=True,
+            )
 
     video_id = response["id"]
     print(f"[youtube] Uploaded OK: https://youtu.be/{video_id}", flush=True)
 
     if srt_file.exists():
         try:
-            cap_media = MediaFileUpload(str(srt_file), mimetype="application/octet-stream")
+            cap_media = MediaFileUpload(
+                str(srt_file), mimetype="application/octet-stream"
+            )
             service.captions().insert(
                 part="snippet",
                 body={
@@ -349,7 +412,10 @@ def upload_video_to_youtube(
                 },
                 media_body=cap_media,
             ).execute()
-            print(f"[youtube] Attached SRT subtitles ({profile['default_language']})", flush=True)
+            print(
+                f"[youtube] Attached SRT subtitles ({profile['default_language']})",
+                flush=True,
+            )
         except Exception as exc:
             print(f"[youtube] Warning: SRT upload skipped ({exc})", flush=True)
 
@@ -359,7 +425,16 @@ def upload_video_to_youtube(
             service.thumbnails().set(videoId=video_id, media_body=thumb_media).execute()
             print("[youtube] Attached custom thumbnail", flush=True)
         except Exception as exc:
-            print(f"[youtube] Note: custom thumbnail skipped (verify channel phone if needed): {exc}", flush=True)
+            print(
+                f"[youtube] Note: custom thumbnail skipped (verify channel phone if needed): {exc}",
+                flush=True,
+            )
 
-    save_upload_record(src, channel_key=channel_key, video_id=video_id, privacy=privacy, path=history_path)
+    save_upload_record(
+        src,
+        channel_key=channel_key,
+        video_id=video_id,
+        privacy=privacy,
+        path=history_path,
+    )
     return video_id

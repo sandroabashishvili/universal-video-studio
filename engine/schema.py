@@ -99,7 +99,11 @@ class VideoProject:
         ]
 
         valid_fields = {f.name for f in cls.__dataclass_fields__.values()}
-        filtered = {k: v for k, v in merged.items() if k in valid_fields and k not in {"theme", "scenes"}}
+        filtered = {
+            k: v
+            for k, v in merged.items()
+            if k in valid_fields and k not in {"theme", "scenes"}
+        }
         valid_theme = {f.name for f in ThemeConfig.__dataclass_fields__.values()}
         theme = ThemeConfig(**{k: v for k, v in theme_data.items() if k in valid_theme})
 
@@ -112,7 +116,9 @@ class VideoProject:
 
     def save_json(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(self.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+        path.write_text(
+            json.dumps(self.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8"
+        )
 
 
 def load_preset(name: str) -> dict[str, Any]:

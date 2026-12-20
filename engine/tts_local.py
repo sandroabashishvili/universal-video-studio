@@ -33,8 +33,14 @@ class SynthesisResult:
 def probe_duration(media_path: Path) -> float:
     out = subprocess.check_output(
         [
-            "ffprobe", "-v", "error", "-show_entries", "format=duration",
-            "-of", "json", str(media_path),
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "json",
+            str(media_path),
         ],
         text=True,
     )
@@ -68,13 +74,18 @@ def _fallback_cues_from_text(
     for chunk in chunks:
         seg_dur = max(usable * (max(len(chunk), 1) / total_chars), 0.35)
         end = min(cursor + seg_dur, duration_sec - 0.02)
-        cues.append(SubtitleCue(start_sec=cursor, end_sec=max(end, cursor + 0.2), text=chunk))
+        cues.append(
+            SubtitleCue(start_sec=cursor, end_sec=max(end, cursor + 0.2), text=chunk)
+        )
         cursor = end
     return cues
 
+
 DEFAULT_TTS_MODELS_DIR = Path("/mnt/s/Video_Studio/models/tts")
 
-KOKORO_RELEASE_BASE = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
+KOKORO_RELEASE_BASE = (
+    "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
+)
 KOKORO_MODEL_FILE = "kokoro-v1.0.onnx"
 KOKORO_VOICES_FILE = "voices-v1.0.bin"
 
@@ -106,11 +117,36 @@ LOCAL_PIPER_VOICES: dict[str, dict[str, str]] = {
 }
 
 LOCAL_KOKORO_VOICES: dict[str, dict[str, str]] = {
-    "kokoro:am_michael": {"voice": "am_michael", "lang": "en-us", "pack": "en", "label": "Michael (EN · Kokoro-82M Male)"},
-    "kokoro:af_heart": {"voice": "af_heart", "lang": "en-us", "pack": "en", "label": "Heart (EN · Kokoro-82M Female)"},
-    "kokoro:am_adam": {"voice": "am_adam", "lang": "en-us", "pack": "en", "label": "Adam (EN · Kokoro-82M Male)"},
-    "kokoro:af_sarah": {"voice": "af_sarah", "lang": "en-us", "pack": "en", "label": "Sarah (EN · Kokoro-82M Female)"},
-    "kokoro:martin": {"voice": "martin", "lang": "de", "pack": "de_martin", "label": "Martin (DE · Kokoro-82M Male)"},
+    "kokoro:am_michael": {
+        "voice": "am_michael",
+        "lang": "en-us",
+        "pack": "en",
+        "label": "Michael (EN · Kokoro-82M Male)",
+    },
+    "kokoro:af_heart": {
+        "voice": "af_heart",
+        "lang": "en-us",
+        "pack": "en",
+        "label": "Heart (EN · Kokoro-82M Female)",
+    },
+    "kokoro:am_adam": {
+        "voice": "am_adam",
+        "lang": "en-us",
+        "pack": "en",
+        "label": "Adam (EN · Kokoro-82M Male)",
+    },
+    "kokoro:af_sarah": {
+        "voice": "af_sarah",
+        "lang": "en-us",
+        "pack": "en",
+        "label": "Sarah (EN · Kokoro-82M Female)",
+    },
+    "kokoro:martin": {
+        "voice": "martin",
+        "lang": "de",
+        "pack": "de_martin",
+        "label": "Martin (DE · Kokoro-82M Male)",
+    },
 }
 
 LOCAL_GERMAN_VOICES = LOCAL_PIPER_VOICES
@@ -182,14 +218,22 @@ def _ensure_kokoro(pack: str = "en", models_dir: Path = DEFAULT_TTS_MODELS_DIR):
         return _LOADED_KOKORO[pack]
 
     kdir = models_dir / "kokoro_en"
-    model_path = _download_file(f"{KOKORO_RELEASE_BASE}/{KOKORO_MODEL_FILE}", kdir / KOKORO_MODEL_FILE)
-    voices_path = _download_file(f"{KOKORO_RELEASE_BASE}/{KOKORO_VOICES_FILE}", kdir / KOKORO_VOICES_FILE)
+    model_path = _download_file(
+        f"{KOKORO_RELEASE_BASE}/{KOKORO_MODEL_FILE}", kdir / KOKORO_MODEL_FILE
+    )
+    voices_path = _download_file(
+        f"{KOKORO_RELEASE_BASE}/{KOKORO_VOICES_FILE}", kdir / KOKORO_VOICES_FILE
+    )
     _LOADED_KOKORO[pack] = Kokoro(str(model_path), str(voices_path))
     return _LOADED_KOKORO[pack]
 
 
-def _ensure_piper_model(voice_id: str, models_dir: Path = DEFAULT_TTS_MODELS_DIR) -> Path:
-    meta = LOCAL_PIPER_VOICES.get(voice_id, LOCAL_PIPER_VOICES["piper:thorsten_emotional"])
+def _ensure_piper_model(
+    voice_id: str, models_dir: Path = DEFAULT_TTS_MODELS_DIR
+) -> Path:
+    meta = LOCAL_PIPER_VOICES.get(
+        voice_id, LOCAL_PIPER_VOICES["piper:thorsten_emotional"]
+    )
     models_dir.mkdir(parents=True, exist_ok=True)
     onnx_path = hf_hub_download(
         repo_id=meta["repo_id"],
@@ -219,9 +263,18 @@ def _master_voice_wav(wav_path: Path) -> None:
     )
     proc = subprocess.run(
         [
-            "ffmpeg", "-y", "-i", str(wav_path),
-            "-af", af,
-            "-ar", "44100", "-ac", "2", "-c:a", "pcm_s16le",
+            "ffmpeg",
+            "-y",
+            "-i",
+            str(wav_path),
+            "-af",
+            af,
+            "-ar",
+            "44100",
+            "-ac",
+            "2",
+            "-c:a",
+            "pcm_s16le",
             str(tmp_path),
         ],
         stdout=subprocess.DEVNULL,
@@ -234,14 +287,36 @@ def _master_voice_wav(wav_path: Path) -> None:
 
 
 _DE_ONES = {
-    0: "", 1: "eins", 2: "zwei", 3: "drei", 4: "vier", 5: "fünf",
-    6: "sechs", 7: "sieben", 8: "acht", 9: "neun", 10: "zehn",
-    11: "elf", 12: "zwölf", 13: "dreizehn", 14: "vierzehn", 15: "fünfzehn",
-    16: "sechzehn", 17: "siebzehn", 18: "achtzehn", 19: "neunzehn",
+    0: "",
+    1: "eins",
+    2: "zwei",
+    3: "drei",
+    4: "vier",
+    5: "fünf",
+    6: "sechs",
+    7: "sieben",
+    8: "acht",
+    9: "neun",
+    10: "zehn",
+    11: "elf",
+    12: "zwölf",
+    13: "dreizehn",
+    14: "vierzehn",
+    15: "fünfzehn",
+    16: "sechzehn",
+    17: "siebzehn",
+    18: "achtzehn",
+    19: "neunzehn",
 }
 _DE_TENS = {
-    20: "zwanzig", 30: "dreißig", 40: "vierzig", 50: "fünfzig",
-    60: "sechzig", 70: "siebzig", 80: "achtzig", 90: "neunzig",
+    20: "zwanzig",
+    30: "dreißig",
+    40: "vierzig",
+    50: "fünfzig",
+    60: "sechzig",
+    70: "siebzig",
+    80: "achtzig",
+    90: "neunzig",
 }
 
 
@@ -265,9 +340,13 @@ def _strip_espeak_lang_tags(phonemes: str) -> str:
     return re.sub(r"\([a-z]{2,3}(?:-[a-z]{2,3})?\)", "", phonemes)
 
 
-def _normalize_german_for_kokoro(text: str, models_dir: Path = DEFAULT_TTS_MODELS_DIR) -> str:
+def _normalize_german_for_kokoro(
+    text: str, models_dir: Path = DEFAULT_TTS_MODELS_DIR
+) -> str:
     # 1. Convert 4-digit years (2000-2099) to cardinal words BEFORE German normalizer turns "2025." into an ordinal
-    pre = re.sub(r"\b(20\d{2})\b", lambda m: _german_year_to_words(int(m.group(1))), text)
+    pre = re.sub(
+        r"\b(20\d{2})\b", lambda m: _german_year_to_words(int(m.group(1))), text
+    )
     # 2. Phonetic fixes strictly for German TTS (never alters screen cards or SRT text)
     de_replacements = (
         (r"\bT-Wagen\b", "Tee-Wagen"),
@@ -368,14 +447,22 @@ def synthesize_local_kokoro(
             clean_ph = _strip_espeak_lang_tags(raw_ph).strip()
             if not clean_ph:
                 continue
-            seg, sr = kokoro.create(clean_ph, voice=meta["voice"], speed=use_speed, is_phonemes=True)
+            seg, sr = kokoro.create(
+                clean_ph, voice=meta["voice"], speed=use_speed, is_phonemes=True
+            )
         else:
-            seg, sr = kokoro.create(safe, voice=meta["voice"], speed=use_speed, lang=meta["lang"])
+            seg, sr = kokoro.create(
+                safe, voice=meta["voice"], speed=use_speed, lang=meta["lang"]
+            )
         chunks_audio.append(np.asarray(seg, dtype=np.float32))
         if idx < len(sentences) - 1:
             chunks_audio.append(np.zeros(int(sr * pause_sec), dtype=np.float32))
 
-    samples = np.concatenate(chunks_audio) if chunks_audio else np.zeros(int(sr * 1.0), dtype=np.float32)
+    samples = (
+        np.concatenate(chunks_audio)
+        if chunks_audio
+        else np.zeros(int(sr * 1.0), dtype=np.float32)
+    )
     wav_path = audio_path.with_suffix(".wav")
     sf.write(str(wav_path), samples, sr)
 

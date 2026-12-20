@@ -15,7 +15,9 @@ GRAPH_API_BASE = f"https://graph.facebook.com/{GRAPH_API_VERSION}"
 
 DEFAULT_SECRETS_DIR = Path("/mnt/s/Video_Studio/secrets")
 DEFAULT_FB_TOKENS_FILE = DEFAULT_SECRETS_DIR / "facebook_pages_tokens.json"
-DEFAULT_FB_UPLOAD_HISTORY = Path("/mnt/s/Video_Studio/state/facebook_upload_history.json")
+DEFAULT_FB_UPLOAD_HISTORY = Path(
+    "/mnt/s/Video_Studio/state/facebook_upload_history.json"
+)
 DEFAULT_OUTPUT_ROOT = Path("/mnt/s/Video_Studio/output")
 
 META_APP_ID = "1622690782476451"
@@ -34,16 +36,28 @@ PAGE_PROFILES: dict[str, dict[str, Any]] = {
 }
 
 
-def format_reel_caption(caption_path: Path, fallback_title: str = "Daily Update") -> str:
+def format_reel_caption(
+    caption_path: Path, fallback_title: str = "Daily Update"
+) -> str:
     """Build a clean Facebook Reels caption (<=2200 chars, stripping YouTube-only #Shorts)."""
     if not caption_path.exists():
         return fallback_title[:2200]
 
     raw = caption_path.read_text(encoding="utf-8").strip()
-    title_match = re.search(r"^(?:TITEL|TITLE):\s*\n(.+?)(?:\n\n|\Z)", raw, flags=re.MULTILINE | re.DOTALL)
-    desc_match = re.search(r"^(?:BESCHREIBUNG|DESCRIPTION):\s*\n(.+)\Z", raw, flags=re.MULTILINE | re.DOTALL)
+    title_match = re.search(
+        r"^(?:TITEL|TITLE):\s*\n(.+?)(?:\n\n|\Z)", raw, flags=re.MULTILINE | re.DOTALL
+    )
+    desc_match = re.search(
+        r"^(?:BESCHREIBUNG|DESCRIPTION):\s*\n(.+)\Z",
+        raw,
+        flags=re.MULTILINE | re.DOTALL,
+    )
 
-    title = re.sub(r"\s+", " ", title_match.group(1)).strip() if title_match else fallback_title
+    title = (
+        re.sub(r"\s+", " ", title_match.group(1)).strip()
+        if title_match
+        else fallback_title
+    )
     desc = desc_match.group(1).strip() if desc_match else raw
 
     # Remove YouTube-specific #Shorts tag so Facebook Reels looks native
@@ -56,7 +70,9 @@ def format_reel_caption(caption_path: Path, fallback_title: str = "Daily Update"
     return combined[:2200]
 
 
-def load_upload_history(path: Path = DEFAULT_FB_UPLOAD_HISTORY) -> dict[str, dict[str, Any]]:
+def load_upload_history(
+    path: Path = DEFAULT_FB_UPLOAD_HISTORY,
+) -> dict[str, dict[str, Any]]:
     if not path.exists():
         return {}
     try:
@@ -111,7 +127,9 @@ def _raise_for_meta_error(resp: requests.Response, context: str) -> dict[str, An
         payload = resp.json()
     except Exception:
         resp.raise_for_status()
-        raise RuntimeError(f"Meta API {context} returned non-JSON response ({resp.status_code})")
+        raise RuntimeError(
+            f"Meta API {context} returned non-JSON response ({resp.status_code})"
+        )
     if not resp.ok or "error" in payload:
         err = payload.get("error", {})
         msg = err.get("message") or str(payload)
@@ -153,10 +171,19 @@ def exchange_for_permanent_page_tokens(
     )
     pages_data = _raise_for_meta_error(r_pages, "fetching managed pages (/me/accounts)")
     accounts = pages_data.get("data") or []
-    available_summary = ", ".join(f"{p.get('name')} ({p.get('id')})" for p in accounts) or "none"
-    print(f"[facebook] Authorized pages returned by /me/accounts: {available_summary}", flush=True)
+    available_summary = (
+        ", ".join(f"{p.get('name')} ({p.get('id')})" for p in accounts) or "none"
+    )
+    print(
+        f"[facebook] Authorized pages returned by /me/accounts: {available_summary}",
+        flush=True,
+    )
     by_id = {str(p["id"]): p for p in accounts if p.get("id") and p.get("access_token")}
-    by_name = {str(p.get("name", "")).strip().lower(): p for p in accounts if p.get("id") and p.get("access_token")}
+    by_name = {
+        str(p.get("name", "")).strip().lower(): p
+        for p in accounts
+        if p.get("id") and p.get("access_token")
+    }
 
     app_token = f"{app_id}|{app_secret}"
     r_user_dbg = requests.get(
@@ -164,12 +191,16 @@ def exchange_for_permanent_page_tokens(
         params={"input_token": long_user_token, "access_token": app_token},
         timeout=timeout,
     )
-    user_dbg = _raise_for_meta_error(r_user_dbg, "verifying long-lived user token").get("data", {})
+    user_dbg = _raise_for_meta_error(r_user_dbg, "verifying long-lived user token").get(
+        "data", {}
+    )
 
     resolved: dict[str, dict[str, Any]] = {}
     for page_key, profile in PAGE_PROFILES.items():
         expected_id = profile["expected_page_id"]
-        matched = by_id.get(expected_id) or by_name.get(profile["label"].strip().lower())
+        matched = by_id.get(expected_id) or by_name.get(
+            profile["label"].strip().lower()
+        )
         if not matched:
             # Fallback: Business-owned Pages sometimes require direct /{page_id}?fields=access_token lookup
             r_direct = requests.get(
@@ -191,10 +222,17 @@ def exchange_for_permanent_page_tokens(
                     )
             else:
                 try:
-                    err_msg = r_direct.json().get("error", {}).get("message", r_direct.text[:160])
+                    err_msg = (
+                        r_direct.json()
+                        .get("error", {})
+                        .get("message", r_direct.text[:160])
+                    )
                 except Exception:
                     err_msg = r_direct.text[:160]
-                print(f"[facebook] Note: {page_key} ({expected_id}) not accessible yet: {err_msg}", flush=True)
+                print(
+                    f"[facebook] Note: {page_key} ({expected_id}) not accessible yet: {err_msg}",
+                    flush=True,
+                )
         if not matched:
             continue
         actual_id = str(matched["id"])
@@ -206,7 +244,9 @@ def exchange_for_permanent_page_tokens(
             params={"input_token": page_token, "access_token": app_token},
             timeout=timeout,
         )
-        dbg = _raise_for_meta_error(r_dbg, f"verifying token for {page_key}").get("data", {})
+        dbg = _raise_for_meta_error(r_dbg, f"verifying token for {page_key}").get(
+            "data", {}
+        )
         resolved[page_key] = {
             "page_id": actual_id,
             "name": matched.get("name") or profile["label"],
@@ -242,18 +282,24 @@ def setup_facebook_tokens_interactive(
     print(f"[facebook] Meta App ID: {app_id} (VideoStudio Reels Publisher)", flush=True)
     print("[facebook] Input is hidden (will not echo to terminal or logs).", flush=True)
     app_secret = getpass.getpass("Paste Meta App Secret: ").strip()
-    short_token = getpass.getpass("Paste Graph API Explorer Short-Lived User Token: ").strip()
+    short_token = getpass.getpass(
+        "Paste Graph API Explorer Short-Lived User Token: "
+    ).strip()
     if not app_secret or not short_token:
         raise ValueError("Both App Secret and Short-Lived User Token are required.")
 
-    raw_pages = exchange_for_permanent_page_tokens(app_id=app_id, app_secret=app_secret, short_user_token=short_token)
+    raw_pages = exchange_for_permanent_page_tokens(
+        app_id=app_id, app_secret=app_secret, short_user_token=short_token
+    )
     meta_user = raw_pages.pop("_meta_user", None)
     pages = raw_pages
 
     existing_pages: dict[str, Any] = {}
     if tokens_path.exists():
         try:
-            existing_pages = (json.loads(tokens_path.read_text(encoding="utf-8")).get("pages") or {})
+            existing_pages = (
+                json.loads(tokens_path.read_text(encoding="utf-8")).get("pages") or {}
+            )
         except Exception:
             existing_pages = {}
     merged_pages = {**existing_pages, **pages}
@@ -267,7 +313,9 @@ def setup_facebook_tokens_interactive(
     if meta_user:
         payload["meta_user"] = meta_user
     tokens_path.parent.mkdir(parents=True, exist_ok=True)
-    tokens_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    tokens_path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     try:
         os.chmod(tokens_path, 0o600)
     except OSError:
@@ -275,7 +323,11 @@ def setup_facebook_tokens_interactive(
 
     for key, info in pages.items():
         exp = "NEVER EXPIRES" if info["expires_at"] == 0 else str(info["expires_at"])
-        ig_note = f" | IG=@{info['instagram_username']} ({info['instagram_user_id']})" if info.get("instagram_user_id") else ""
+        ig_note = (
+            f" | IG=@{info['instagram_username']} ({info['instagram_user_id']})"
+            if info.get("instagram_user_id")
+            else ""
+        )
         print(
             f"[facebook] Saved {key} -> {info['name']} ({info['page_id']}) | "
             f"valid={info['is_valid']} | expires={exp}{ig_note} | scopes={','.join(info['scopes'])}",
@@ -284,7 +336,9 @@ def setup_facebook_tokens_interactive(
     return tokens_path
 
 
-def load_page_token(page_key: str, tokens_path: Path = DEFAULT_FB_TOKENS_FILE) -> tuple[str, str, str]:
+def load_page_token(
+    page_key: str, tokens_path: Path = DEFAULT_FB_TOKENS_FILE
+) -> tuple[str, str, str]:
     if not tokens_path.exists():
         raise FileNotFoundError(
             f"Facebook Page tokens file not found at {tokens_path}. "
@@ -294,11 +348,19 @@ def load_page_token(page_key: str, tokens_path: Path = DEFAULT_FB_TOKENS_FILE) -
     pages = data.get("pages") or {}
     info = pages.get(page_key)
     if not info or not info.get("access_token"):
-        raise RuntimeError(f"No Facebook Page token configured for '{page_key}' in {tokens_path}.")
-    return str(info["page_id"]), str(info["access_token"]), str(info.get("name") or PAGE_PROFILES[page_key]["label"])
+        raise RuntimeError(
+            f"No Facebook Page token configured for '{page_key}' in {tokens_path}."
+        )
+    return (
+        str(info["page_id"]),
+        str(info["access_token"]),
+        str(info.get("name") or PAGE_PROFILES[page_key]["label"]),
+    )
 
 
-def verify_tokens(tokens_path: Path = DEFAULT_FB_TOKENS_FILE, timeout: int = 20) -> bool:
+def verify_tokens(
+    tokens_path: Path = DEFAULT_FB_TOKENS_FILE, timeout: int = 20
+) -> bool:
     """Verify saved Page Access Tokens live against Meta Graph API."""
     all_ok = True
     for page_key in PAGE_PROFILES:
@@ -310,7 +372,10 @@ def verify_tokens(tokens_path: Path = DEFAULT_FB_TOKENS_FILE, timeout: int = 20)
                 timeout=timeout,
             )
             info = _raise_for_meta_error(r, f"verify page {page_key}")
-            print(f"[facebook] OK: {page_key} -> {info.get('name', label)} ({info.get('id', page_id)})", flush=True)
+            print(
+                f"[facebook] OK: {page_key} -> {info.get('name', label)} ({info.get('id', page_id)})",
+                flush=True,
+            )
         except Exception as exc:
             print(f"[facebook] FAIL: {page_key} -> {exc}", flush=True)
             all_ok = False
@@ -334,7 +399,10 @@ def upload_reel_to_facebook(
     history = load_upload_history(history_path)
     if not force and str(src) in history:
         prev = history[str(src)]
-        print(f"[facebook] Already uploaded: {src.name} -> {prev.get('url')} (skipping)", flush=True)
+        print(
+            f"[facebook] Already uploaded: {src.name} -> {prev.get('url')} (skipping)",
+            flush=True,
+        )
         return prev.get("video_id")
 
     profile = PAGE_PROFILES[page_key]
@@ -342,16 +410,28 @@ def upload_reel_to_facebook(
     description = format_reel_caption(caption_txt, fallback_title=src.stem)
 
     if dry_run:
-        print(f"[facebook][DRY-RUN] Page:    {profile['label']} ({profile['expected_page_id']})", flush=True)
-        print(f"[facebook][DRY-RUN] Video:   {src.name} ({src.stat().st_size / (1024 * 1024):.1f} MB)", flush=True)
-        print(f"[facebook][DRY-RUN] Caption: {description[:140].replace(chr(10), ' ')}...", flush=True)
+        print(
+            f"[facebook][DRY-RUN] Page:    {profile['label']} ({profile['expected_page_id']})",
+            flush=True,
+        )
+        print(
+            f"[facebook][DRY-RUN] Video:   {src.name} ({src.stat().st_size / (1024 * 1024):.1f} MB)",
+            flush=True,
+        )
+        print(
+            f"[facebook][DRY-RUN] Caption: {description[:140].replace(chr(10), ' ')}...",
+            flush=True,
+        )
         return None
 
     page_id, page_token, page_name = load_page_token(page_key, tokens_path=tokens_path)
     file_size = src.stat().st_size
 
     # Step 1: Initialize Reel upload session
-    print(f"[facebook] Uploading Reel {src.name} -> {page_name} ({page_id})...", flush=True)
+    print(
+        f"[facebook] Uploading Reel {src.name} -> {page_name} ({page_id})...",
+        flush=True,
+    )
     r_start = requests.post(
         f"{GRAPH_API_BASE}/{page_id}/video_reels",
         data={"upload_phase": "start", "access_token": page_token},
@@ -392,5 +472,7 @@ def upload_reel_to_facebook(
 
     reel_url = f"https://www.facebook.com/reel/{video_id}"
     print(f"[facebook] Published Reel OK: {reel_url}", flush=True)
-    save_upload_record(src, page_key=page_key, page_id=page_id, video_id=video_id, path=history_path)
+    save_upload_record(
+        src, page_key=page_key, page_id=page_id, video_id=video_id, path=history_path
+    )
     return video_id

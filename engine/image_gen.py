@@ -35,7 +35,9 @@ ASPECT_GEN_SIZES: dict[str, tuple[int, int]] = {
 def _build_styled_prompt(prompt: str) -> str:
     """Wrap scene prompt with editorial framing and guarantee empty/unoccupied anchor."""
     clean = (prompt or "").strip().strip(",")
-    if clean and not re.search(r"\b(?:empty|unoccupied|vacant|deserted)\b", clean, flags=re.IGNORECASE):
+    if clean and not re.search(
+        r"\b(?:empty|unoccupied|vacant|deserted)\b", clean, flags=re.IGNORECASE
+    ):
         clean = f"empty unoccupied scene, {clean}"
     return (
         f"RAW candid editorial photo, {clean}, 35mm lens, "
@@ -62,7 +64,11 @@ def generate_images_batch(
     os.environ.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", "60")
 
     import torch
-    from diffusers import AutoencoderKL, DPMSolverMultistepScheduler, StableDiffusionPipeline
+    from diffusers import (
+        AutoencoderKL,
+        DPMSolverMultistepScheduler,
+        StableDiffusionPipeline,
+    )
 
     width, height = ASPECT_GEN_SIZES.get(fmt, (512, 768))
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -128,7 +134,10 @@ def generate_images_batch(
                 img.save(out_path, "WEBP", quality=84, method=6)
             else:
                 img.save(out_path, "PNG")
-            print(f"[image_gen] Saved {out_path.name} ({img.size[0]}x{img.size[1]}) in {time.time() - t0:.1f}s", flush=True)
+            print(
+                f"[image_gen] Saved {out_path.name} ({img.size[0]}x{img.size[1]}) in {time.time() - t0:.1f}s",
+                flush=True,
+            )
             outputs.append(out_path)
     finally:
         del pipe

@@ -28,7 +28,9 @@ def resolve_ollama_binary() -> str:
         candidates: list[tuple[tuple[int, ...], Path]] = []
         for entry in opt_dir.glob("ollama-*/bin/ollama"):
             if entry.is_file() and os.access(entry, os.X_OK):
-                nums = tuple(int(n) for n in re.findall(r"\d+", entry.parent.parent.name))
+                nums = tuple(
+                    int(n) for n in re.findall(r"\d+", entry.parent.parent.name)
+                )
                 candidates.append((nums, entry))
         if candidates:
             candidates.sort(key=lambda pair: pair[0], reverse=True)
@@ -36,15 +38,61 @@ def resolve_ollama_binary() -> str:
 
     return shutil.which("ollama") or "ollama"
 
+
 _DE_MARKERS = {
-    "der", "die", "das", "und", "für", "mit", "von", "auf", "den", "des",
-    "dem", "ein", "eine", "einer", "wird", "werden", "nicht", "auch", "aus",
-    "bei", "über", "nach", "stadt", "hessen", "polizei", "uhr", "euro",
+    "der",
+    "die",
+    "das",
+    "und",
+    "für",
+    "mit",
+    "von",
+    "auf",
+    "den",
+    "des",
+    "dem",
+    "ein",
+    "eine",
+    "einer",
+    "wird",
+    "werden",
+    "nicht",
+    "auch",
+    "aus",
+    "bei",
+    "über",
+    "nach",
+    "stadt",
+    "hessen",
+    "polizei",
+    "uhr",
+    "euro",
 }
 _EN_MARKERS = {
-    "the", "and", "for", "with", "from", "that", "this", "will", "have",
-    "has", "are", "was", "after", "into", "over", "market", "bitcoin",
-    "crypto", "price", "trading", "exchange", "million", "billion", "new",
+    "the",
+    "and",
+    "for",
+    "with",
+    "from",
+    "that",
+    "this",
+    "will",
+    "have",
+    "has",
+    "are",
+    "was",
+    "after",
+    "into",
+    "over",
+    "market",
+    "bitcoin",
+    "crypto",
+    "price",
+    "trading",
+    "exchange",
+    "million",
+    "billion",
+    "new",
 }
 
 
@@ -108,7 +156,13 @@ def ensure_ollama_running(base_url: str = OLLAMA_BASE) -> Iterator[list[str]]:
 def pick_best_model(available: list[str], preferred: str | None = None) -> str:
     if preferred and preferred in available:
         return preferred
-    for candidate in ["gemma3:12b", "gemma3:4b", "qwen3:8b", "qwen2.5:7b", "llama3.1:8b"]:
+    for candidate in [
+        "gemma3:12b",
+        "gemma3:4b",
+        "qwen3:8b",
+        "qwen2.5:7b",
+        "llama3.1:8b",
+    ]:
         for m in available:
             if m == candidate or m.startswith(candidate + ":"):
                 return m
@@ -116,13 +170,36 @@ def pick_best_model(available: list[str], preferred: str | None = None) -> str:
 
 
 def _strip_bureau_prefixes(text: str) -> str:
-    return re.sub(r"^(?:POL|FW|BPOL)-[A-ZÄÖÜ]{1,4}\s*:\s*", "", (text or "").strip()).strip()
+    return re.sub(
+        r"^(?:POL|FW|BPOL)-[A-ZÄÖÜ]{1,4}\s*:\s*", "", (text or "").strip()
+    ).strip()
 
 
 _DE_PROMPT_STOPWORDS = {
-    "keine", "kein", "einem", "einer", "eines", "eine", "einen", "oder", "und",
-    "mit", "für", "von", "vom", "zum", "zur", "stadtteil", "parkanlage", "gebäude",
-    "straße", "nahaufnahmen", "texte", "fachwerk", "steinfassade", "meldungen",
+    "keine",
+    "kein",
+    "einem",
+    "einer",
+    "eines",
+    "eine",
+    "einen",
+    "oder",
+    "und",
+    "mit",
+    "für",
+    "von",
+    "vom",
+    "zum",
+    "zur",
+    "stadtteil",
+    "parkanlage",
+    "gebäude",
+    "straße",
+    "nahaufnahmen",
+    "texte",
+    "fachwerk",
+    "steinfassade",
+    "meldungen",
 }
 
 
@@ -157,20 +234,41 @@ def _extract_meaningful_numbers(text: str) -> set[str]:
         if not digits_only:
             continue
         # Ignore trivial single-digit story/list counters like "1", "2", "3" unless decimal or percent
-        if len(digits_only) == 1 and "." not in clean and "," not in clean and not raw.endswith("%"):
+        if (
+            len(digits_only) == 1
+            and "." not in clean
+            and "," not in clean
+            and not raw.endswith("%")
+        ):
             continue
         out.add(digits_only)
     return out
 
 
-def _find_ungrounded_numbers(source_item: dict[str, Any], story: dict[str, Any], date_spoken: str = "") -> set[str]:
+def _find_ungrounded_numbers(
+    source_item: dict[str, Any], story: dict[str, Any], date_spoken: str = ""
+) -> set[str]:
     """Return numeric tokens invented by the LLM that do not appear in the source item."""
-    source_blob = " ".join(
-        str(source_item.get(k) or "")
-        for k in ("title", "summary", "employer", "department", "pay_grade", "deadline", "published_date", "date")
-    ) + f" {date_spoken}"
+    source_blob = (
+        " ".join(
+            str(source_item.get(k) or "")
+            for k in (
+                "title",
+                "summary",
+                "employer",
+                "department",
+                "pay_grade",
+                "deadline",
+                "published_date",
+                "date",
+            )
+        )
+        + f" {date_spoken}"
+    )
     src_nums = _extract_meaningful_numbers(source_blob)
-    gen_blob = " ".join(str(story.get(k) or "") for k in ("headline", "card_summary", "voiceover"))
+    gen_blob = " ".join(
+        str(story.get(k) or "") for k in ("headline", "card_summary", "voiceover")
+    )
     gen_nums = _extract_meaningful_numbers(gen_blob)
     return gen_nums - src_nums
 
@@ -253,7 +351,10 @@ ITEMS:
 """
     try:
         for attempt in range(1, 3):
-            print(f"[art_director] Designing English visual scenes with {chosen_model} (attempt {attempt})...", flush=True)
+            print(
+                f"[art_director] Designing English visual scenes with {chosen_model} (attempt {attempt})...",
+                flush=True,
+            )
             resp = requests.post(
                 OLLAMA_URL,
                 json={
@@ -262,7 +363,10 @@ ITEMS:
                     "format": "json",
                     "stream": False,
                     "keep_alive": "2m" if attempt == 1 else 0,
-                    "options": {"temperature": 0.35 if attempt == 1 else 0.5, "num_ctx": 4096},
+                    "options": {
+                        "temperature": 0.35 if attempt == 1 else 0.5,
+                        "num_ctx": 4096,
+                    },
                 },
                 timeout=timeout,
             )
@@ -279,9 +383,21 @@ ITEMS:
             for i, entry in enumerate(visuals[: len(compact_items)]):
                 idx = int(entry.get("index", i + 1))
                 p = re.sub(r"\s+", " ", str(entry.get("image_prompt") or "")).strip()
-                p = re.sub(r",?\s*[^,]*(?:\blogos?\b|\btrademarks?\b|\bwatermark\b|\bwarning sticker\b|\bsignage\b)[^,]*", "", p, flags=re.IGNORECASE).strip(" ,")
-                p = re.sub(r",?\s*\b(?:without|no)\s+(?:any\s+)?(?:people|humans?|persons?|crowds?|text|screens?)\b", "", p, flags=re.IGNORECASE)
-                p = re.sub(r"\b\w*[*:]innen\b|\b\w*[*:]in\b", "", p, flags=re.IGNORECASE)
+                p = re.sub(
+                    r",?\s*[^,]*(?:\blogos?\b|\btrademarks?\b|\bwatermark\b|\bwarning sticker\b|\bsignage\b)[^,]*",
+                    "",
+                    p,
+                    flags=re.IGNORECASE,
+                ).strip(" ,")
+                p = re.sub(
+                    r",?\s*\b(?:without|no)\s+(?:any\s+)?(?:people|humans?|persons?|crowds?|text|screens?)\b",
+                    "",
+                    p,
+                    flags=re.IGNORECASE,
+                )
+                p = re.sub(
+                    r"\b\w*[*:]innen\b|\b\w*[*:]in\b", "", p, flags=re.IGNORECASE
+                )
                 p = _transliterate_umlauts(p)
                 p = re.sub(r"\s+", " ", p).strip(" ,.")
                 if p:
@@ -290,7 +406,12 @@ ITEMS:
             has_german = any(_looks_german_prompt(v) for v in vals)
             has_dups = len({v.lower()[:55] for v in vals}) < len(vals)
             has_people = any(_has_people_or_text_wall(v) for v in vals)
-            if len(out) >= len(compact_items) and not has_german and not has_dups and not has_people:
+            if (
+                len(out) >= len(compact_items)
+                and not has_german
+                and not has_dups
+                and not has_people
+            ):
                 for k in sorted(out):
                     print(f"[art_director] Scene {k}: {out[k]}", flush=True)
                 return out
@@ -311,16 +432,30 @@ ITEMS:
         return {}
     finally:
         try:
-            requests.post(OLLAMA_URL, json={"model": chosen_model, "keep_alive": 0}, timeout=5)
+            requests.post(
+                OLLAMA_URL, json={"model": chosen_model, "keep_alive": 0}, timeout=5
+            )
         except Exception:
             pass
 
 
 def _story_count_phrase(count: int, lang: str) -> str:
     if lang == "en":
-        words = {1: "one story", 2: "two stories", 3: "three stories", 4: "four stories", 5: "five stories"}
+        words = {
+            1: "one story",
+            2: "two stories",
+            3: "three stories",
+            4: "four stories",
+            5: "five stories",
+        }
         return words.get(count, f"{count} stories")
-    words_de = {1: "eine Meldung", 2: "zwei Meldungen", 3: "drei Meldungen", 4: "vier Meldungen", 5: "fünf Meldungen"}
+    words_de = {
+        1: "eine Meldung",
+        2: "zwei Meldungen",
+        3: "drei Meldungen",
+        4: "vier Meldungen",
+        5: "fünf Meldungen",
+    }
     return words_de.get(count, f"{count} Meldungen")
 
 
@@ -337,7 +472,11 @@ def rewrite_news_to_script(
     compact_items = [
         {
             "index": i + 1,
-            "badge_hint": it.get("city") or it.get("topic") or it.get("source") or it.get("source_name") or "",
+            "badge_hint": it.get("city")
+            or it.get("topic")
+            or it.get("source")
+            or it.get("source_name")
+            or "",
             "title": _strip_bureau_prefixes(it.get("title", "")),
             "summary": _strip_bureau_prefixes(it.get("summary", ""))[:420],
             "source_name": it.get("source_name") or it.get("source") or "",
@@ -397,7 +536,9 @@ Respond ONLY with valid JSON in this exact structure:
 NEWS ITEMS:
 {json.dumps(compact_items, ensure_ascii=False, indent=2)}
 """
-        fallback_outro = f"Live signals and full news on {brand_name}. Follow for daily updates."
+        fallback_outro = (
+            f"Live signals and full news on {brand_name}. Follow for daily updates."
+        )
     else:
         example_stories = ",\n".join(
             f"""    {{
@@ -451,7 +592,10 @@ MELDUNGEN:
         chosen_model = pick_best_model(available, preferred=model)
         last_err: Exception | None = None
         for attempt in range(1, 3):
-            print(f"[scriptwriter] Generating {lang.upper()} script with local Ollama ({chosen_model}, attempt {attempt})...", flush=True)
+            print(
+                f"[scriptwriter] Generating {lang.upper()} script with local Ollama ({chosen_model}, attempt {attempt})...",
+                flush=True,
+            )
             resp = requests.post(
                 OLLAMA_URL,
                 json={
@@ -460,7 +604,10 @@ MELDUNGEN:
                     "format": "json",
                     "stream": False,
                     "keep_alive": "2m",
-                    "options": {"temperature": 0.2 if attempt == 1 else 0.15, "num_ctx": 4096},
+                    "options": {
+                        "temperature": 0.2 if attempt == 1 else 0.15,
+                        "num_ctx": 4096,
+                    },
                 },
                 timeout=timeout,
             )
@@ -468,7 +615,9 @@ MELDUNGEN:
             raw_text = (resp.json().get("response") or "").strip()
             match = re.search(r"\{.*\}", raw_text, flags=re.DOTALL)
             if not match:
-                last_err = ValueError(f"Ollama returned non-JSON response: {raw_text[:200]}")
+                last_err = ValueError(
+                    f"Ollama returned non-JSON response: {raw_text[:200]}"
+                )
                 continue
             parsed = json.loads(match.group(0))
             stories = parsed.get("stories")
@@ -480,7 +629,9 @@ MELDUNGEN:
             # Deterministic fact check: reject invented numbers not present in source JSON
             hallucinated: list[str] = []
             for i, st in enumerate(stories[: len(compact_items)]):
-                ungrounded = _find_ungrounded_numbers(items[i], st, date_spoken=date_spoken)
+                ungrounded = _find_ungrounded_numbers(
+                    items[i], st, date_spoken=date_spoken
+                )
                 if ungrounded:
                     hallucinated.append(f"story {i + 1}: {sorted(ungrounded)}")
             if hallucinated and attempt == 1:
@@ -490,7 +641,12 @@ MELDUNGEN:
                 )
                 continue
             outro = (parsed.get("outro_voiceover") or "").strip()
-            if not outro or (lang == "de" and any(w in outro.lower() for w in ["stay tuned", "subscribe", "more news"])):
+            if not outro or (
+                lang == "de"
+                and any(
+                    w in outro.lower() for w in ["stay tuned", "subscribe", "more news"]
+                )
+            ):
                 parsed["outro_voiceover"] = fallback_outro
 
             # Dedicated English Art Director pass (also unloads Ollama via keep_alive=0)

@@ -29,7 +29,9 @@ def write_srt_file(cues: Iterable[SubtitleCue], out_path: Path) -> Path:
     return out_path
 
 
-def _build_word_karaoke_chunks(text: str, duration_sec: float, max_words: int = 5, max_chars: int = 28) -> list[dict]:
+def _build_word_karaoke_chunks(
+    text: str, duration_sec: float, max_words: int = 5, max_chars: int = 28
+) -> list[dict]:
     normalized = re.sub(r"\s+", " ", (text or "")).strip()
     words = [w for w in normalized.split(" ") if w and w not in {"—", "–", "-"}]
     if not words or duration_sec <= 0.1:
@@ -37,7 +39,9 @@ def _build_word_karaoke_chunks(text: str, duration_sec: float, max_words: int = 
 
     usable_start = 0.08
     usable_dur = max(duration_sec - 0.18, 0.3)
-    weights = [max(len(w), 2) + (3 if w.endswith((".", "!", "?", ",")) else 0) for w in words]
+    weights = [
+        max(len(w), 2) + (3 if w.endswith((".", "!", "?", ",")) else 0) for w in words
+    ]
     total_w = sum(weights)
 
     word_timings: list[dict] = []
@@ -59,8 +63,16 @@ def _build_word_karaoke_chunks(text: str, duration_sec: float, max_words: int = 
         cand = " ".join([x["word"] for x in buf] + [item["word"]])
         prev_w = buf[-1]["word"] if buf else ""
         is_ordinal_num = bool(re.fullmatch(r"\d+\.", prev_w))
-        flush_punct = bool(buf) and (not is_ordinal_num) and prev_w.endswith((".", "!", "?", ";", ":"))
-        if buf and (not is_ordinal_num) and (len(buf) >= max_words or len(cand) > max_chars or flush_punct):
+        flush_punct = (
+            bool(buf)
+            and (not is_ordinal_num)
+            and prev_w.endswith((".", "!", "?", ";", ":"))
+        )
+        if (
+            buf
+            and (not is_ordinal_num)
+            and (len(buf) >= max_words or len(cand) > max_chars or flush_punct)
+        ):
             chunks.append(
                 {
                     "startSec": buf[0]["startSec"],
@@ -92,25 +104,39 @@ def _write_master_srt(remotion_scenes: list[dict], fps: int, out_srt: Path) -> P
                 continue
             s = cursor_sec + float(ch.get("startSec", 0.0))
             e = cursor_sec + float(ch.get("endSec", 0.5))
-            cues.append(SubtitleCue(start_sec=s, end_sec=max(e, s + 0.2), text=" ".join(words)))
+            cues.append(
+                SubtitleCue(start_sec=s, end_sec=max(e, s + 0.2), text=" ".join(words))
+            )
         cursor_sec += float(sc.get("durationFrames", 30)) / max(fps, 1)
     return write_srt_file(cues, out_srt)
 
 
 def _clean_german_gender_spacing(text: str) -> str:
     """Fix stray spaces around German gender colons/stars (e.g. 'Teamleiter :innen' or 'Personalentwickler: in')."""
-    return re.sub(r"\s*([:*_])\s*(in|innen|r)\b", r"\1\2", text or "", flags=re.IGNORECASE)
+    return re.sub(
+        r"\s*([:*_])\s*(in|innen|r)\b", r"\1\2", text or "", flags=re.IGNORECASE
+    )
 
 
 def _short_job_hook(raw_title: str, max_len: int = 48) -> str:
     """Clean gender tag suffixes and trim a German job title to a crisp, high-CTR hook."""
     cleaned = _clean_german_gender_spacing(raw_title or "")
-    cleaned = re.sub(r"\s*\((?:m/w/d|w/m/d|d/m/w|m/w/x|w/m/x|d/w/m)\)", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(
+        r"\s*\((?:m/w/d|w/m/d|d/m/w|m/w/x|w/m/x|d/w/m)\)",
+        "",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
     cleaned = re.sub(r"\s+", " ", cleaned).strip(" ,;:-")
     if len(cleaned) <= max_len:
         return cleaned
     trimmed = cleaned[:max_len].rsplit(" ", 1)[0].rstrip(" ,;:-/")
-    trimmed = re.sub(r"\s+(?:und|oder|für|der|die|das|im|in|am|bei)$", "", trimmed, flags=re.IGNORECASE)
+    trimmed = re.sub(
+        r"\s+(?:und|oder|für|der|die|das|im|in|am|bei)$",
+        "",
+        trimmed,
+        flags=re.IGNORECASE,
+    )
     return trimmed or cleaned[:max_len].strip()
 
 
@@ -130,7 +156,9 @@ def _write_upload_caption(
         title_line = f"{hook} — What Traders Are Watching"
     elif domain_style == "hessen_jobs":
         lead_job = _short_job_hook(hook, max_len=48)
-        raw_city = str(cards[0].get("badge") or "").split("·")[0].strip() if cards else ""
+        raw_city = (
+            str(cards[0].get("badge") or "").split("·")[0].strip() if cards else ""
+        )
         lead_city = "Gießen" if raw_city.upper() == "GIESSEN" else raw_city.title()
         extra = max(len(cards) - 1, 0)
         if lead_job and lead_city and extra > 0:
@@ -145,7 +173,9 @@ def _write_upload_caption(
         title_line = f"{hook} | {brand_name} ({date_badge})"
     bullets = "\n".join(f"• {c['title']} ({c['source']})" for c in cards)
 
-    attr_block = f"{music_attribution.strip()}\n\n" if (music_attribution or "").strip() else ""
+    attr_block = (
+        f"{music_attribution.strip()}\n\n" if (music_attribution or "").strip() else ""
+    )
     if lang == "de" and domain_style == "hessen_jobs":
         tags = "#JobsInHessen #HessenJobs #ÖffentlicherDienst #Kassel #Frankfurt #Wiesbaden #Karriere #Shorts"
         body = (

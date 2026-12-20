@@ -75,10 +75,18 @@ class InstagramUploaderTests(unittest.TestCase):
                 load_instagram_credentials("hessen", tokens_path=toks),
                 ("17841456974266360", "hessenaktuellde", "page_tok"),
             )
-            self.assertIsNone(load_instagram_credentials("smartsignalhub", tokens_path=toks))
+            self.assertIsNone(
+                load_instagram_credentials("smartsignalhub", tokens_path=toks)
+            )
 
     @patch("publisher.instagram_uploader.cleanup_temp_remote")
-    @patch("publisher.instagram_uploader.stage_video_to_temp_url", return_value=("gdrive:tmp/a.mp4", "https://drive.usercontent.google.com/download?id=abc"))
+    @patch(
+        "publisher.instagram_uploader.stage_video_to_temp_url",
+        return_value=(
+            "gdrive:tmp/a.mp4",
+            "https://drive.usercontent.google.com/download?id=abc",
+        ),
+    )
     @patch("publisher.instagram_uploader.requests.get")
     @patch("publisher.instagram_uploader.requests.post")
     def test_upload_reel_async_flow_and_cleanup(
@@ -101,7 +109,10 @@ class InstagramUploaderTests(unittest.TestCase):
             mp4 = p / "hessen_demo.mp4"
             mp4.write_bytes(b"\x00\x00\x00\x18ftypmp42")
             cap = p / "hessen_demo_caption.txt"
-            cap.write_text("TITEL:\nHessen News #Shorts\n\nBESCHREIBUNG:\nKurznachrichten #Hessen\n", encoding="utf-8")
+            cap.write_text(
+                "TITEL:\nHessen News #Shorts\n\nBESCHREIBUNG:\nKurznachrichten #Hessen\n",
+                encoding="utf-8",
+            )
             toks = p / "fb_tokens.json"
             toks.write_text(
                 json.dumps(
@@ -119,12 +130,16 @@ class InstagramUploaderTests(unittest.TestCase):
                 encoding="utf-8",
             )
             hist = p / "ig_hist.json"
-            mid = upload_reel_to_instagram(mp4, page_key="hessen", history_path=hist, tokens_path=toks)
+            mid = upload_reel_to_instagram(
+                mp4, page_key="hessen", history_path=hist, tokens_path=toks
+            )
             self.assertEqual(mid, "190002")
             self.assertEqual(mock_post.call_count, 2)
             mock_cleanup.assert_called_once_with("gdrive:tmp/a.mp4")
             # Duplicate call skips cleanly without network or staging
-            mid2 = upload_reel_to_instagram(mp4, page_key="hessen", history_path=hist, tokens_path=toks)
+            mid2 = upload_reel_to_instagram(
+                mp4, page_key="hessen", history_path=hist, tokens_path=toks
+            )
             self.assertEqual(mid2, "190002")
             self.assertEqual(mock_post.call_count, 2)
 
