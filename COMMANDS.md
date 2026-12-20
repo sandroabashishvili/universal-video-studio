@@ -1,37 +1,35 @@
-# Video Studio — ყოველდღიური ბრძანებების ცნობარი
+# Video Studio — Daily Command Reference
 
-განახლებულია: 2026-12-13. ყველა `bash` ბრძანება Ubuntu/WSL ტერმინალისთვისაა.
-ბრძანებები საჭიროების მიხედვით გაუშვი; მთელი ფაილი ერთიანად არ გაუშვა.
-`~` და `_` წინ უკუღმა დახრილი ხაზი არ დაამატო.
+Updated: 2026-12-20. All `bash` commands are intended for an Ubuntu/WSL terminal.
+Run commands individually as needed; do not execute this file as a script.
 
-- მთავარი აღწერა და აღდგენის ინსტრუქცია: [README.md](README.md)
-- საერთო სისტემური ცნობარი: [../../docs/terminal_commands_reference.md](../../docs/terminal_commands_reference.md)
+- Main documentation & setup guide: [README.md](README.md)
 
-> **მნიშვნელოვანი წესი:** ორი ვიდეოს გენერაცია ორ ტერმინალში ერთდროულად არ გაუშვა (ორივე იყენებს `GTX 1070`-ის 8 GB VRAM-ს). ზედიზედ გასაშვებად გამოიყენე `&&`.
+> **Important:** Do not run two GPU video renders simultaneously in separate terminals (both use the 8 GB VRAM of `GTX 1070`). Chain runs sequentially with `&&` (all daily wrapper scripts also share `~/.cache/video_studio_gpu.lock`).
 
 ---
 
-## 1. სწრაფი გაშვება — ბოლო დღის სიახლეებიდან (ავტომატურად)
+## 1. Quick Start — Latest Daily News & Jobs (Automatic)
 
-**Hessen Aktuell — დღის სიახლეები** (ავტომატურად იღებს ბოლო ფაილს, გერმანული + `kokoro:martin`):
+**Hessen Aktuell — Daily Regional News** (auto-picks latest JSON, German + `kokoro:martin`):
 
 ```bash
 ~/workspace_tools/video_studio/run_hessen_video.sh
 ```
 
-**Hessen Aktuell — დღის ვაკანსიები** (`jobs_latest.json`-იდან, 3 სხვადასხვა ქალაქი, მინ. 3+ დღე ვადამდე, `kokoro:martin`):
+**Hessen Aktuell — Daily Public-Sector Jobs** (from `jobs_latest.json`, 3 distinct cities, >= 3 days until deadline, `kokoro:martin`):
 
 ```bash
 ~/workspace_tools/video_studio/run_hessen_jobs_video.sh
 ```
 
-**SmartSignalHub — ბიტკოინ / კრიპტო სიახლეები** (ავტომატურად იღებს ბოლო ფაილს, ინგლისური + `kokoro:am_michael`):
+**Bitcoin Live Signals (codename: `smartsignalhub`) — Daily Crypto News** (auto-picks latest JSON, English + `kokoro:am_michael`):
 
 ```bash
 ~/workspace_tools/video_studio/run_video.sh "$(ls -1 ~/SmartSignalHub/platform_v2/public_site/news/data/news_items_*.json | tail -n 1)"
 ```
 
-**სამივე ზედიზედ (ერთმანეთის მიყოლებით, უყურადღებოდ):**
+**Run all three sequentially (unattended):**
 
 ```bash
 ~/workspace_tools/video_studio/run_hessen_video.sh && ~/workspace_tools/video_studio/run_hessen_jobs_video.sh && ~/workspace_tools/video_studio/run_video.sh "$(ls -1 ~/SmartSignalHub/platform_v2/public_site/news/data/news_items_*.json | tail -n 1)"
@@ -39,226 +37,206 @@
 
 ---
 
-## 2. გაშვება კონკრეტული ფაილით (ენას და ბრენდს თვითონ ხვდება)
+## 2. Run With a Specific Input File (Auto-Detects Language & Brand)
 
 ```bash
-~/workspace_tools/video_studio/run_video.sh ~/SmartSignalHub/platform_v2/public_site/news/data/news_items_2026-12-02.json
-~/workspace_tools/video_studio/run_video.sh ~/portfolio_projects/hessen_aktuell/shared/data/news/news_items_2026-12-02.json
+~/workspace_tools/video_studio/run_video.sh ~/SmartSignalHub/platform_v2/public_site/news/data/news_items_2026-12-20.json
+~/workspace_tools/video_studio/run_video.sh ~/portfolio_projects/hessen_aktuell/shared/data/news/news_items_2026-12-20.json
 ```
 
 ---
 
-## 3. პარამეტრები (ნებისმიერ ბრძანებას ემატება ბოლოში)
+## 3. Optional CLI Flags (Append to Any Run Command)
 
-**ფორმატის არჩევა (`9:16` Shorts/Reels/TikTok, `16:9` YouTube, `1:1` Feed):**
+**Aspect ratio (`9:16` Shorts/Reels/TikTok, `16:9` YouTube, `1:1` Feed):**
 
 ```bash
 ~/workspace_tools/video_studio/run_hessen_video.sh --format 16:9
 ~/workspace_tools/video_studio/run_hessen_video.sh --format 1:1
 ```
 
-**ჩამწვარი სუბტიტრების გამორთვა (YouTube-ისთვის `.srt` ფაილი მაინც შეიქმნება):**
+**Disable burned-in subtitles (still generates `.srt` for YouTube captions):**
 
 ```bash
-~/workspace_tools/video_studio/run_video.sh ~/SmartSignalHub/platform_v2/public_site/news/data/news_items_2026-12-02.json --no-subtitles
+~/workspace_tools/video_studio/run_video.sh ~/SmartSignalHub/platform_v2/public_site/news/data/news_items_2026-12-20.json --no-subtitles
 ```
 
-**ამბების რაოდენობა (default: `3`):**
+**Story count (default: `3`):**
 
 ```bash
 ~/workspace_tools/video_studio/run_hessen_video.sh --count 4
 ```
 
-**სატესტო გაშვება ისტორიის იგნორირებით (არ გამოტოვებს ძველ ამბებს და არ ჩაწერს `posted_history.json`-ში):**
+**Dry test run ignoring history (does not skip seen stories or write `posted_history.json`):**
 
 ```bash
 ~/workspace_tools/video_studio/run_hessen_video.sh --ignore-history
 ```
 
-**ფონური მუსიკა (`--music`, default: `auto` — ავტომატურად იღებს `S:\Video_Studio\music\`-დან):**
+**Background music (`--music`, default: `auto` — loads from `S:\Video_Studio\music\`):**
 
 ```bash
-# მუსიკის გამორთვა (მხოლოდ დიქტორის ხმა):
+# Voice-only (no background track):
 ~/workspace_tools/video_studio/run_hessen_video.sh --music none
 
-# კონკრეტული ტრეკის მითითება:
+# Explicit track:
 ~/workspace_tools/video_studio/run_hessen_video.sh --music /mnt/s/Video_Studio/music/hessen_news.mp3
 ```
 
-*(თუ `S:\Video_Studio\music\` ცარიელია, ვიდეო უპრობლემოდ მხოლოდ ხმით დარენდერდება. ფაილის სახელში `hessen_` ან `smartsignalhub_` პრეფიქსით არხების მუსიკა იმიჯნება და ყოველდღე ავტომატურად როტირებს; CC BY 4.0 ტრეკებისთვის ატრიბუცია ავტომატურად იკითხება `S:\Video_Studio\music\attributions.json`-იდან.)*
+*(If `S:\Video_Studio\music\` is empty, videos render cleanly with voice only. Files prefixed `hessen_` or `smartsignalhub_` rotate per channel; CC BY 4.0 attributions are read automatically from `S:\Video_Studio\music\attributions.json`.)*
 
-**ვიზუალური მრავალფეროვნება (ავტომატურია, ხელით არ სჭირდება):**
-- `engine/visual_style.py` და `remotion/src/layouts.tsx` ყოველდღიურად ავტომატურად ანაცვლებენ 4 ლეიაუთს (`broadcast_card`, `split_editorial`, `headline_kinetic`, `terminal_pulse`), 4 გადასვლას, სუბტიტრების 2 სტილს (`kinetic`, `pill`) და Hessen Jobs-ის ცალკე ზურმუხტისფერ კარიერულ პალიტრას.
-- Frame 0 იყენებს დღის #1 ამბის ილუსტრაციასა და დიდ ჰუკ-სათაურს.
+**Automatic Visual Variety:**
+- `engine/visual_style.py` and `remotion/src/layouts.tsx` rotate across 4 layouts (`broadcast_card`, `split_editorial`, `headline_kinetic`, `terminal_pulse`), 4 transitions, 2 subtitle styles (`kinetic`, `pill`), and a dedicated emerald career palette for Hessen Jobs.
+- Frame 0 uses the #1 story illustration and hook headline.
 
-**კონკრეტული თარიღი (`run_hessen_video.sh`-ისთვის):**
+**Specific date (`run_hessen_video.sh`):**
 
 ```bash
-~/workspace_tools/video_studio/run_hessen_video.sh --date 2026-12-02
+~/workspace_tools/video_studio/run_hessen_video.sh --date 2026-12-20
 ```
 
-**ხმის შეცვლა (`--voice`):**
+**Voice override (`--voice`):**
 
 ```bash
-# ინგლისური ხმები (Kokoro-82M):
-#   kokoro:am_michael  (კაცი, default)
-#   kokoro:af_heart    (ქალი)
-#   kokoro:am_adam     (კაცი)
-#   kokoro:af_sarah    (ქალი)
-#   piper:ryan_high    (ალტერნატივა Piper)
-~/workspace_tools/video_studio/run_video.sh ~/SmartSignalHub/platform_v2/public_site/news/data/news_items_2026-12-02.json --voice kokoro:af_heart
+# English voices (Kokoro-82M):
+#   kokoro:am_michael  (male, default)
+#   kokoro:af_heart    (female)
+#   kokoro:am_adam     (male)
+#   kokoro:af_sarah    (female)
+#   piper:ryan_high    (Piper fallback)
+~/workspace_tools/video_studio/run_video.sh ~/SmartSignalHub/platform_v2/public_site/news/data/news_items_2026-12-20.json --voice kokoro:af_heart
 
-# გერმანული ხმები:
-#   kokoro:martin             (Kokoro-82M გერმანული, default — ნორმალიზატორით და ბუნებრივი პაუზებით)
-#   piper:thorsten_emotional  (ალტერნატივა Piper)
+# German voices:
+#   kokoro:martin             (Kokoro-82M German, default)
+#   piper:thorsten_emotional  (Piper fallback)
 #   piper:thorsten_high
 ~/workspace_tools/video_studio/run_hessen_video.sh --voice piper:thorsten_emotional
 ```
 
-**ენის ან პრესეტის იძულებითი შეცვლა (default ორივეზე `auto`):**
+**Force language or brand preset (default `auto` for both):**
 
 ```bash
-# ინგლისური კრიპტო სიახლეების გერმანულად გადათარგმნა და გახმოვანება:
-~/workspace_tools/video_studio/run_video.sh ~/SmartSignalHub/platform_v2/public_site/news/data/news_items_2026-12-02.json --lang de --preset smartsignalhub
+# Translate & narrate English crypto news in German:
+~/workspace_tools/video_studio/run_video.sh ~/SmartSignalHub/platform_v2/public_site/news/data/news_items_2026-12-20.json --lang de --preset smartsignalhub
 ```
 
 ---
 
-## 4. Windows PowerShell-იდან გაშვება
+## 4. Running From Windows PowerShell
 
 ```powershell
 wsl -d Ubuntu -- /home/sandro/workspace_tools/video_studio/run_hessen_video.sh
 wsl -d Ubuntu -- /home/sandro/workspace_tools/video_studio/run_hessen_jobs_video.sh
-wsl -d Ubuntu -- /home/sandro/workspace_tools/video_studio/run_video.sh /home/sandro/SmartSignalHub/platform_v2/public_site/news/data/news_items_2026-12-03.json
+wsl -d Ubuntu -- /home/sandro/workspace_tools/video_studio/run_video.sh /home/sandro/SmartSignalHub/platform_v2/public_site/news/data/news_items_2026-12-20.json
 ```
 
 ---
 
-## 5. სად ინახება ფაილები (`S:\Video_Studio\`)
+## 5. Output & State Layout (`S:\Video_Studio\`)
 
-- **მზა ვიდეოები:**
+- **Rendered videos:**
   - `S:\Video_Studio\output\hessen_aktuell_animated\YYYY-MM-DD\`
   - `S:\Video_Studio\output\hessen_jobs_animated\YYYY-MM-DD\`
   - `S:\Video_Studio\output\smartsignalhub_animated\YYYY-MM-DD\`
-- **ფონური მუსიკა (სურვილისამებრ, royalty-free `.mp3`/`.wav`/`.m4a`):**
+- **Background music (optional royalty-free `.mp3`/`.wav`/`.m4a`):**
   - `S:\Video_Studio\music\`
-- **გამოქვეყნებული ამბების ისტორია (დუბლიკატების დაცვა):**
+- **Published story history (deduplication):**
   - `S:\Video_Studio\state\posted_history.json`
-- **AI მოდელების ქეში:**
+- **Local AI model cache:**
   - `S:\Video_Studio\models\`
 
-თითოეულ `output/.../YYYY-MM-DD/` საქაღალდეში იქმნება:
-- `*.mp4` — მზა ანიმირებული ვიდეო
-- `*_thumbnail.png` — მზა ქავერი YouTube / TikTok / Facebook-ისთვის
-- `*.srt` — სინქრონიზებული სუბტიტრები (YouTube ავტო-თარგმნისთვის 100+ ენაზე)
-- `*_caption.txt` — მზა სათაური, აღწერა, წყაროები და ჰეშთეგები
-- `*_props.json` — სცენარი და ტაიმინგები
-- `assets/` — დახატული AI ფოტოები, დამუშავებული `.wav` ხმები (და მუსიკა, თუ გამოიყენა)
+Each `output/.../YYYY-MM-DD/` folder contains:
+- `*.mp4` — final rendered video
+- `*_thumbnail.png` — cover image for YouTube / Facebook / Instagram
+- `*.srt` — synchronized subtitles
+- `*_caption.txt` — title, description, sources, and hashtags
+- `*_props.json` — full scene plan and timings
+- `assets/` — generated AI illustrations, normalized `.wav` voiceovers, and optional music bed
 
 ---
 
-## 6. YouTube ავტომატური ატვირთვა (`YouTube Data API v3`)
+## 6. Automated Publishing (YouTube, Facebook & Instagram)
 
-ერთჯერადი OAuth ავტორიზაცია თითოეულ ბრენდ-არხზე (ბრაუზერში აირჩიე შესაბამისი არხი; ტოკენები ინახება მხოლოდ `S:\Video_Studio\secrets\`-ში):
+### YouTube (`YouTube Data API v3`)
+
+One-time OAuth setup per channel (tokens stored locally in `S:\Video_Studio\secrets\`, never committed):
 
 ```bash
 ~/workspace_tools/video_studio/run_youtube_upload.sh --auth hessen
 ~/workspace_tools/video_studio/run_youtube_upload.sh --auth smartsignalhub
 ```
 
-დღის მზა ვიდეოების ატვირთვა (`--privacy public` default-ია; ატვირთავს `MP4` + სათაური/აღწერა/ჰეშთეგები + `SRT` სუბტიტრები + ქავერი):
+Upload rendered daily clips (`--privacy public` by default; uploads `MP4`, metadata, `SRT`, and thumbnail):
 
 ```bash
-# სატესტო შემოწმება ატვირთვის გარეშე:
+# Dry-run check without uploading:
 ~/workspace_tools/video_studio/run_youtube_upload.sh --all --dry-run
 
-# სამივე უახლესი ვიდეოს ატვირთვა (პირდაპირ Public):
+# Upload latest clips (public):
 ~/workspace_tools/video_studio/run_youtube_upload.sh --all
 
-# სურვილისამებრ Private რეჟიმში ან კონკრეტულ დროზე დაგეგმილი ატვირთვა (--publish-at UTC ISO-8601):
+# Private or scheduled upload (--publish-at UTC ISO-8601):
 ~/workspace_tools/video_studio/run_youtube_upload.sh --all --privacy private
-~/workspace_tools/video_studio/run_youtube_upload.sh --channel hessen --video /mnt/s/Video_Studio/output/hessen_jobs_animated/YYYY-MM-DD/hessen_jobs_YYYY-MM-DD_de_9x16.mp4 --publish-at 2026-12-14T07:30:00Z
+~/workspace_tools/video_studio/run_youtube_upload.sh --channel hessen --video /mnt/s/Video_Studio/output/hessen_jobs_animated/YYYY-MM-DD/hessen_jobs_YYYY-MM-DD_de_9x16.mp4 --publish-at 2026-12-21T07:30:00Z
 
-# დილის Hessen Jobs ციკლი (10:00 WSL cron: Jobs რენდერი + YouTube + FB + IG):
+# Morning Hessen Jobs pipeline (10:00 WSL cron: render + YouTube + FB + IG):
 ~/workspace_tools/video_studio/run_daily_jobs.sh
 
-# საღამოს სრული ციკლი (19:00 Task Scheduler: Hessen News + Crypto + YouTube/FB/IG; გაცდენილი Jobs-ის fallback 08:30-ზე):
+# Evening full pipeline (19:00 Windows Task Scheduler: Hessen News + Crypto + YouTube/FB/IG):
 ~/workspace_tools/video_studio/run_daily_all.sh
 ~/workspace_tools/video_studio/run_daily_all.sh --force
 
-# საიტების ლოკალური AI ილუსტრატორი (16:9 WebP სურათები Hessen / Crypto ნიუსებისთვის):
+# Local 16:9 WebP site illustrator (for Hessen & Crypto web portals):
 ~/workspace_tools/video_studio/run_illustrate.sh --help
 ```
 
-### Facebook Pages Reels ავტომატური ატვირთვა (`Meta Graph API v27.0`)
+### Facebook Pages Reels (`Meta Graph API v27.0`)
 
-უვადო (Never-Expiring) Page Access Token-ები ინახება მხოლოდ `S:\Video_Studio\secrets\facebook_pages_tokens.json`-ში (ორივე გვერდი: `Hessen Aktuell` `1411568702049237`, `Bitcoin Live Signals` `949608845119263`):
+Page Access Tokens are stored locally in `S:\Video_Studio\secrets\facebook_pages_tokens.json`:
 
 ```bash
-# ერთჯერადი დაფარული ტოკენების შენახვა (ან განახლება):
 ~/workspace_tools/video_studio/run_facebook_upload.sh --setup
-
-# შენახული Page Token-ების ცოცხალი გადამოწმება:
 ~/workspace_tools/video_studio/run_facebook_upload.sh --verify
-
-# სატესტო შემოწმება ატვირთვის გარეშე:
 ~/workspace_tools/video_studio/run_facebook_upload.sh --all --dry-run
-
-# სამივე უახლესი ვიდეოს ატვირთვა Facebook Reels-ზე (დუბლიკატების დაცვით):
 ~/workspace_tools/video_studio/run_facebook_upload.sh --all
 ```
 
-### Instagram Business Reels ავტომატური ატვირთვა (`Meta Graph API v27.0` + `rclone` დროებითი staging)
-
-იყენებს იმავე უვადო Page Access Token-ს `S:\Video_Studio\secrets\facebook_pages_tokens.json`-იდან (`@hessenaktuellde`, ხოლო `smartsignalhub` ავტომატურად ჩაირთვება როგორც კი Facebook Page-ს მიებმება და `--setup` განმეორდება):
+### Instagram Business Reels (`Meta Graph API v27.0` + `rclone` temporary staging)
 
 ```bash
-# მიბმული Instagram Business ანგარიშების ცოცხალი გადამოწმება:
 ~/workspace_tools/video_studio/run_instagram_upload.sh --verify
-
-# სატესტო შემოწმება ატვირთვის გარეშე:
 ~/workspace_tools/video_studio/run_instagram_upload.sh --all --dry-run
-
-# უახლესი ვიდეოების ატვირთვა Instagram Reels-ზე (დუბლიკატების დაცვით + temp ფაილის ავტო-წაშლით):
 ~/workspace_tools/video_studio/run_instagram_upload.sh --all
 ```
 
-*(განრიგი გაყოფილია ორ დროზე: **10:00** WSL cron `run_daily_jobs.sh` [Hessen Jobs] და **19:00** Windows Task Scheduler **`Universal Video Studio Daily`** `run_daily_all.sh` [Hessen News + SmartSignalHub Crypto + გაცდენილი Jobs-ის 08:30 fallback]. ორივე იყენებს საერთო GPU ლოკს `~/.cache/video_studio_gpu.lock`, ხოლო YouTube OAuth (`In production`) და `rclone` Drive API მუშაობს პირად Google Cloud პროექტზე `videostudio-youtube-516817`. ლოგები: `S:\Video_Studio\state\daily_logs\`.)*
-
 ---
 
-## 7. Remotion ვიზუალური პრევიუ (სურვილისამებრ)
+## 7. Remotion Visual Preview (Optional)
 
 ```bash
 cd ~/workspace_tools/video_studio/remotion && npx remotion studio
 ```
 
-Ctrl+C აჩერებს სტუდიას.
+Press `Ctrl+C` to stop the studio server.
 
 ---
 
-## 8. დიაგნოსტიკა და ხარისხის შემოწმება
+## 8. Diagnostics & Quality Checks
 
-GPU და თავისუფალი VRAM:
+Check GPU & free VRAM:
 
 ```bash
 nvidia-smi
 ```
 
-Unit ტესტები და TypeScript შემოწმება:
+Run unit tests and TypeScript typecheck:
 
 ```bash
 cd ~/workspace_tools/video_studio && .venv/bin/python -m unittest discover -s tests -v
 cd ~/workspace_tools/video_studio && remotion/node_modules/.bin/tsc -p remotion/tsconfig.json --noEmit && echo "TSC_OK"
 ```
 
-სრული აუდიტი `code_quality` სისტემით:
-
-```bash
-cd ~/workspace_tools/code_quality && bash scripts/run_full.sh --project video-studio
-```
-
-ბოლო დაგენერირებული ვიდეოების სია:
+List the 10 most recent rendered MP4 files:
 
 ```bash
 ls -lht /mnt/s/Video_Studio/output/*/*/*.mp4 2>/dev/null | head -n 10
