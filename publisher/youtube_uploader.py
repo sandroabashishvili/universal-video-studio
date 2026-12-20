@@ -62,7 +62,7 @@ def _align_title_with_shorts_midpoint(caption_path: Path, title: str, descriptio
         return title
 
     # Clean stray space before German gender colons/stars
-    mid_title = re.sub(r"\s+([:*_](?:in|innen|r)\b)", r"\1", mid_title, flags=re.IGNORECASE)
+    mid_title = re.sub(r"\s+([:*_](?:in|innen|r|n)\b)", r"\1", mid_title, flags=re.IGNORECASE)
     badge = str(mid.get("badge") or "")
     low_name = caption_path.name.lower()
     if "hessen_jobs" in low_name or "STELLENANGEBOT" in badge.upper():
@@ -107,12 +107,15 @@ def parse_caption_file(caption_path: Path, fallback_title: str = "Daily Update")
 
     description = re.sub(r"https?://[^\s)]+", _replace_non_license_url, description)
 
-    if "#shorts" not in title.lower():
-        if len(title) > 92:
-            title = title[:89].rstrip(" |,-") + "..."
-        title = f"{title} #Shorts"
-    if len(title) > 100:
-        title = title[:97].rstrip(" |,-") + "..."
+    # Always keep #Shorts intact at the end without ever truncating a word or hashtag mid-token
+    base_title = re.sub(r"\s*#shorts\b", "", title, flags=re.IGNORECASE).strip(" |,-")
+    max_base = 88  # leaves room for " #Shorts" (<= 96 chars total, safely under YouTube's 100-char limit)
+    if len(base_title) > max_base:
+        trimmed = base_title[: max_base - 3]
+        if " " in trimmed:
+            trimmed = trimmed.rsplit(" ", 1)[0]
+        base_title = trimmed.rstrip(" |,-/:;") + "..."
+    title = f"{base_title} #Shorts"
 
     tags: list[str] = []
     seen: set[str] = set()
