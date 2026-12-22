@@ -15,13 +15,14 @@ DEFAULT_VAE_ID = "stabilityai/sd-vae-ft-mse"
 DEFAULT_IMAGE_STEPS = 26
 DEFAULT_GUIDANCE_SCALE = 6.0
 
+# Keep strictly under CLIP's 77-token limit (diffusers silently truncates beyond 77 tokens
+# and does not parse Automatic1111 "(word:1.4)" weight syntax).
 DEFAULT_NEGATIVE_PROMPT = (
-    "(person:1.4), (people:1.4), (human:1.4), (man:1.3), (woman:1.3), (child:1.3), (crowd:1.4), (pedestrian:1.3), "
-    "(face:1.4), (portrait:1.4), (hands:1.3), (fingers:1.3), (limbs:1.3), (officer:1.3), (police uniform:1.3), "
-    "(close-up face, deformed face, deformed eyes, mutated hands, extra fingers, extra limbs, distorted body), "
-    "(semi-realistic, cgi, 3d, render, sketch, cartoon, drawing, anime), "
-    "text, letters, numbers, words, destination sign, route board, display text, chart, graph, spreadsheet, table, ticker, newspaper, watermark, brand logo, trademark, "
-    "blurry, low quality, deformed, distorted, ugly, signature, border, frame, futuristic sci-fi, nsfw"
+    "person, people, human, man, woman, child, soldier, guard, officer, figure, silhouette, "
+    "face, portrait, crowd, pedestrian, hands, standing, walking, dress, uniform, "
+    "split screen, diptych, collage, two panels, grid, border, frame, "
+    "text, letters, numbers, watermark, logo, chart, cartoon, anime, 3d render, cgi, "
+    "blurry, deformed, low quality, nsfw"
 )
 
 ASPECT_GEN_SIZES: dict[str, tuple[int, int]] = {
@@ -40,7 +41,7 @@ def _build_styled_prompt(prompt: str) -> str:
     ):
         clean = f"empty unoccupied scene, {clean}"
     return (
-        f"RAW candid editorial photo, {clean}, 35mm lens, "
+        f"single full-frame editorial photo, {clean}, 35mm lens, "
         "natural cinematic lighting, sharp focus, authentic documentary colors"
     )
 
