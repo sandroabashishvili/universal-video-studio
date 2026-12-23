@@ -277,6 +277,7 @@ def _clean_job_title_for_speech(title: str) -> str:
     t = re.sub(r"\bDipl\.\s*-?\s*", "Diplom-", t)
     t = re.sub(r"\s*[:*/_]\s*innen\b", "innen", t)
     t = re.sub(r"\s*[:*/_]\s*in\b", "in", t)
+    t = re.sub(r"([A-Za-zÄÖÜäöüß]):([A-ZÄÖÜ][A-Za-zÄÖÜäöüß]+)", r"\1 oder \2", t)
     t = re.sub(r"\s*/\s*", " oder ", t)
     t = re.sub(r"\s*\(\s*\)", "", t)
     t = re.sub(r"\s{2,}", " ", t).strip(" ,;:-")

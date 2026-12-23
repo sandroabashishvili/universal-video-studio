@@ -274,18 +274,58 @@ def _find_ungrounded_numbers(
 
 
 def _has_people_or_text_wall(prompt: str) -> bool:
-    """Detect human figures, faces, crowds, or text-heavy chart/board terms that degrade SD 1.5 realism."""
+    """Detect human figures, faces, crowds, security/military triggers, or text-heavy chart terms that degrade SD 1.5 realism."""
     return bool(
         re.search(
             r"\b(?:people|person|persons|humans?|men|women|man|woman|child|children|kids?|seniors?|"
             r"pedestrians?|commuters?|visitors?|crowds?|passengers?|workers?|employees?|staff|officers?|"
             r"policemen|policewomen|police\s+officer|paramedics?|doctors?|nurses?|students?|teachers?|"
             r"players?|athletes?|dancers?|politicians?|officials?|mayor|couple|family|portrait|faces?|hands?|"
+            r"security|guards?|soldiers?|military|uniforms?|figures?|silhouettes?|dress|"
             r"charts?|graphs?|spreadsheets?|ledgers?|tickers?|data\s+sheets?|data\s+boards?|screens?\s+showing)\b",
             prompt,
             flags=re.IGNORECASE,
         )
     )
+
+
+def _clean_visual_prompt_for_sd15(prompt: str, max_words: int = 40) -> str:
+    """Strip abstract commentary clauses and keep prompt concrete and well under CLIP's 77-token limit."""
+    p = re.sub(r"\s+", " ", str(prompt or "")).strip()
+    p = re.sub(
+        r",?\s*[^,]*(?:\blogos?\b|\btrademarks?\b|\bwatermark\b|\bwarning sticker\b|\bsignage\b)[^,]*",
+        "",
+        p,
+        flags=re.IGNORECASE,
+    )
+    p = re.sub(
+        r",?\s*\b(?:without|no)\s+(?:any\s+)?(?:people|humans?|persons?|crowds?|text|screens?)\b",
+        "",
+        p,
+        flags=re.IGNORECASE,
+    )
+    # Remove abstract non-visual commentary clauses that waste CLIP tokens or trigger weird hallucinations
+    p = re.sub(
+        r",?\s*\b(?:emphasizing|conveying|showcasing|symbolizing|representing|highlighting|evoking|depicting\s+a\s+sense\s+of|reflecting\s+a\s+sense\s+of)\b[^,]*",
+        "",
+        p,
+        flags=re.IGNORECASE,
+    )
+    # Remove redundant boilerplate already appended by image_gen._build_styled_prompt()
+    p = re.sub(
+        r",?\s*\b(?:35mm\s+lens|editorial\s+photo(?:graphy|journalism)?|editorial\s+financial\s+photography)\b",
+        "",
+        p,
+        flags=re.IGNORECASE,
+    )
+    p = re.sub(r"\b\w*[*:]innen\b|\b\w*[*:]in\b", "", p, flags=re.IGNORECASE)
+    p = _transliterate_umlauts(p)
+    p = re.sub(r"\s*,\s*,+", ", ", p)
+    p = re.sub(r"\s+", " ", p).strip(" ,.")
+    words = p.split()
+    if len(words) > max_words:
+        p = " ".join(words[:max_words]).rstrip(" ,.;:")
+    return p
 
 
 def _direct_visual_scenes(
@@ -298,12 +338,12 @@ def _direct_visual_scenes(
     if domain_style == "crypto":
         style_note = (
             "Lively, high-contrast editorial financial & tech photography strictly depicting each story's "
-            "real subject with ZERO people: dark glowing server corridors or hardware security locks for "
-            "hacks/security stories, vibrant empty financial district streets at twilight with traffic light "
+            "real subject with ZERO people: dark glowing server corridors with blue fiber-optic cables for "
+            "network/hack stories, vibrant empty financial district streets at twilight with traffic light "
             "trails for exchanges/futures, grand neoclassical institutional buildings for regulation/lawmakers, "
-            "heavy open steel vault doors for flows/reserves, and gleaming physical golden Bitcoin coins on "
-            "warm-lit hardware wallets ONLY for direct Bitcoin price/coin stories. Mix macro still-life, "
-            "dramatic dusk skylines, and warm interior scenes — NEVER repeat golden coins on security/hack stories."
+            "heavy open steel bank vault doors with brass dial locks for flows/reserves, and gleaming physical "
+            "golden Bitcoin coins on warm-lit hardware wallets ONLY for direct Bitcoin price/coin stories. "
+            "Mix macro still-life, dramatic dusk skylines, and warm interior scenes — NEVER repeat golden coins on hack stories."
         )
     elif domain_style == "hessen_jobs":
         style_note = (
@@ -338,6 +378,9 @@ STRICT RULES:
 7. PHOTOGRAPHY STYLE: {style_note}
 8. LEGAL & BRAND SAFETY:
    - NEVER include corporate brand logos (VW, Mercedes, DB, Binance, Coinbase logos), readable signs, watermarks, or graphic violence. (Physical Bitcoin coin symbol is public domain and allowed.)
+9. CONCRETE CAMERA-VISIBLE OBJECTS ONLY (STRICT CLIP LIMIT):
+   - Describe ONLY physical objects, surfaces, architecture, and lighting that a camera lens can literally see — keep each prompt concise (16 to 28 words, NEVER over 35 words).
+   - NEVER write abstract commentary phrases ("emphasizing security", "conveying movement", "showcasing development", "symbolizing", "sense of...") and NEVER use the word "security", "guard", "soldier", or "military".
 
 Respond ONLY with valid JSON:
 {{
@@ -382,24 +425,7 @@ ITEMS:
             out: dict[int, str] = {}
             for i, entry in enumerate(visuals[: len(compact_items)]):
                 idx = int(entry.get("index", i + 1))
-                p = re.sub(r"\s+", " ", str(entry.get("image_prompt") or "")).strip()
-                p = re.sub(
-                    r",?\s*[^,]*(?:\blogos?\b|\btrademarks?\b|\bwatermark\b|\bwarning sticker\b|\bsignage\b)[^,]*",
-                    "",
-                    p,
-                    flags=re.IGNORECASE,
-                ).strip(" ,")
-                p = re.sub(
-                    r",?\s*\b(?:without|no)\s+(?:any\s+)?(?:people|humans?|persons?|crowds?|text|screens?)\b",
-                    "",
-                    p,
-                    flags=re.IGNORECASE,
-                )
-                p = re.sub(
-                    r"\b\w*[*:]innen\b|\b\w*[*:]in\b", "", p, flags=re.IGNORECASE
-                )
-                p = _transliterate_umlauts(p)
-                p = re.sub(r"\s+", " ", p).strip(" ,.")
+                p = _clean_visual_prompt_for_sd15(str(entry.get("image_prompt") or ""))
                 if p:
                     out[idx] = p
             vals = list(out.values())

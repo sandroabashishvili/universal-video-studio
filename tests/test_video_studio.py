@@ -754,6 +754,58 @@ class VideoStudioUnitTests(unittest.TestCase):
         self.assertIn("neoclassical", reg_p.lower())
         self.assertIn("financial district", ex_p.lower())
 
+    def test_sd15_visual_prompt_cleaner_strips_abstract_and_blocks_security(self) -> None:
+        from engine.scriptwriter import (
+            _clean_visual_prompt_for_sd15,
+            _has_people_or_text_wall,
+        )
+
+        raw = (
+            "Heavy, open steel vault door with intricate locking mechanisms, dimly lit interior, "
+            "emphasizing security and reserves, 35mm lens, macro close-up, editorial photography, "
+            "dark tones, conveying the movement of XRP reserves"
+        )
+        cleaned = _clean_visual_prompt_for_sd15(raw)
+        self.assertIn("steel vault door", cleaned.lower())
+        self.assertNotIn("security", cleaned.lower())
+        self.assertNotIn("emphasizing", cleaned.lower())
+        self.assertNotIn("conveying", cleaned.lower())
+        self.assertNotIn("35mm lens", cleaned.lower())
+        self.assertFalse(_has_people_or_text_wall(cleaned))
+        self.assertTrue(_has_people_or_text_wall("vault door with security lock"))
+        self.assertTrue(_has_people_or_text_wall("courtyard with white dress silhouette"))
+
+    def test_hessen_jobs_natural_german_voiceover_and_colon_cleanup(self) -> None:
+        from adapters.hessen_aktuell import _clean_job_title_for_speech
+        from engine.jobs_pipeline import _format_job_voiceover
+
+        self.assertEqual(
+            _clean_job_title_for_speech("Sozialpädagog*innen:Sozialpädagogen (m/w/d)"),
+            "Sozialpädagoginnen oder Sozialpädagogen",
+        )
+        vo_dup = _format_job_voiceover(
+            location="Kassel",
+            employer="Stadt Kassel",
+            spoken_title="Leitung Kindertagesbetreuung",
+            dept="Jugendamt",
+            deadline_spoken="31. Dezember",
+            pay="",
+        )
+        self.assertTrue(vo_dup.startswith("Die Stadt Kassel sucht aktuell:"))
+        self.assertNotIn("In Kassel sucht Stadt Kassel", vo_dup)
+        self.assertIn("Im Bereich Jugendamt.", vo_dup)
+
+        vo_other = _format_job_voiceover(
+            location="Marburg",
+            employer="Land Hessen",
+            spoken_title="Sachbearbeitung",
+            dept="Finanzen",
+            deadline_spoken="",
+            pay="TV-H E 10",
+        )
+        self.assertTrue(vo_other.startswith("In Marburg sucht das Land Hessen aktuell:"))
+        self.assertIn("Die Vergütung erfolgt nach TV-H E 10.", vo_other)
+
 
 if __name__ == "__main__":
     unittest.main()

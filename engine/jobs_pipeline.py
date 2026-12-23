@@ -39,6 +39,55 @@ def _format_spoken_german_date(raw: str) -> str:
     return f"{dl.day}. {GERMAN_MONTHS[dl.month]}"
 
 
+def _format_job_voiceover(
+    location: str,
+    employer: str,
+    spoken_title: str,
+    dept: str,
+    deadline_spoken: str,
+    pay: str,
+) -> str:
+    """Build natural German voiceover without repeating the city name."""
+    emp = (employer or "Öffentlicher Dienst").strip()
+    emp_low = emp.lower()
+    if emp_low.startswith(("die ", "der ", "das ")):
+        emp_phrase = emp
+    elif emp_low.startswith(
+        (
+            "stadt ",
+            "universitätsstadt ",
+            "landeshauptstadt ",
+            "wissenschaftsstadt ",
+            "gemeinde ",
+            "hochschule ",
+            "universität ",
+        )
+    ):
+        emp_phrase = f"Die {emp}"
+    elif emp_low.startswith(("landkreis ", "magistrat ")):
+        emp_phrase = f"Der {emp}"
+    elif emp_low.startswith(("land ", "amt ", "ministerium ")):
+        emp_phrase = f"Das {emp}"
+    else:
+        emp_phrase = emp
+
+    loc = (location or "").strip()
+    if loc and loc.lower() not in emp_low:
+        emp_mid = emp_phrase[0].lower() + emp_phrase[1:] if emp_phrase.startswith(("Die ", "Der ", "Das ")) else emp_phrase
+        opening = f"In {loc} sucht {emp_mid} aktuell: {spoken_title}."
+    else:
+        opening = f"{emp_phrase} sucht aktuell: {spoken_title}."
+
+    vo_parts = [opening]
+    if dept:
+        vo_parts.append(f"Im Bereich {dept}.")
+    if deadline_spoken:
+        vo_parts.append(f"Bewerbungen sind noch bis zum {deadline_spoken} möglich.")
+    elif pay:
+        vo_parts.append(f"Die Vergütung erfolgt nach {pay}.")
+    return " ".join(vo_parts)
+
+
 def _build_job_scenes(
     selected: list[dict[str, Any]],
     img_jobs: list[tuple[str, Path]],
@@ -75,15 +124,15 @@ def _build_job_scenes(
         card_body = " · ".join(meta_parts)
 
         spoken_title = _clean_job_title_for_speech(title_display)
-        vo_parts = [f"In {location} sucht {employer} aktuell {spoken_title}."]
-        if dept:
-            vo_parts.append(f"Einsatzbereich ist {dept}.")
         deadline_spoken = _format_spoken_german_date(deadline_raw)
-        if deadline_spoken:
-            vo_parts.append(f"Bewerbungen sind noch bis zum {deadline_spoken} möglich.")
-        elif pay:
-            vo_parts.append(f"Die Vergütung erfolgt nach {pay}.")
-        vo = " ".join(vo_parts)
+        vo = _format_job_voiceover(
+            location=location,
+            employer=employer,
+            spoken_title=spoken_title,
+            dept=dept,
+            deadline_spoken=deadline_spoken,
+            pay=pay,
+        )
 
         tts_res = synthesize_local_piper(
             vo, stage_dir / f"audio_{i:02d}.wav", voice_id=resolved_voice
@@ -105,7 +154,7 @@ def _build_job_scenes(
             }
         )
 
-    outro_vo = "Jeden Morgen neue Jobs im öffentlichen Dienst in Hessen — abonniere für das nächste Update und klick den Link im Profil!"
+    outro_vo = "Jeden Morgen neue Jobs im öffentlichen Dienst in Hessen. Abonniere für das nächste Update und klick den Link im Profil!"
     outro_wav = synthesize_local_piper(
         outro_vo, stage_dir / "audio_99.wav", voice_id=resolved_voice
     )

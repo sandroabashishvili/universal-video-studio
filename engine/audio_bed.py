@@ -44,7 +44,8 @@ def resolve_music_track(
     prefix = resolved_preset.split("_")[0].lower()
     matched = [f for f in tracks if prefix in f.stem.lower()]
     pool = matched or tracks
-    return pool[int(dt.strftime("%Y%m%d")) % len(pool)]
+    offset = 1 if "jobs" in resolved_preset.lower() and len(pool) > 1 else 0
+    return pool[(int(dt.strftime("%Y%m%d")) + offset) % len(pool)]
 
 
 def get_music_attribution(music_src: Path | None) -> str:
