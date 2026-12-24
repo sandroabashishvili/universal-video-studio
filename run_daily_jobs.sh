@@ -14,6 +14,13 @@ if [[ "${1:-}" == "--force" ]]; then
   FORCE_RUN="1"
 fi
 
+if [[ "${FORCE_RUN}" != "1" ]]; then
+  if ! PYTHONPATH="${STUDIO_DIR}" python3 -m engine.schedule_guard; then
+    echo "[daily-jobs] Non-publishing day (${TODAY_ISO}) — skipping. Pass --force to override."
+    exit 0
+  fi
+fi
+
 mkdir -p "${STATE_DIR}" "${LOG_DIR}"
 
 exec 9>"${LOCK_FILE}"

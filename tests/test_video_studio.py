@@ -806,6 +806,25 @@ class VideoStudioUnitTests(unittest.TestCase):
         self.assertTrue(vo_other.startswith("In Marburg sucht das Land Hessen aktuell:"))
         self.assertIn("Die Vergütung erfolgt nach TV-H E 10.", vo_other)
 
+    def test_schedule_guard_skips_weekends_and_hesse_holidays(self) -> None:
+        from datetime import date
+        from engine.schedule_guard import skip_reason_for_date
+
+        # 2026 Hesse holidays & Christmas/New Year
+        self.assertIn("Heiligabend", skip_reason_for_date(date(2026, 12, 24)) or "")
+        self.assertIn("1. Weihnachtstag", skip_reason_for_date(date(2026, 12, 25)) or "")
+        self.assertIn("2. Weihnachtstag", skip_reason_for_date(date(2026, 12, 26)) or "")
+        self.assertIn("Silvester", skip_reason_for_date(date(2026, 12, 31)) or "")
+        self.assertIn("Neujahr", skip_reason_for_date(date(2027, 1, 1)) or "")
+        # Easter 2026 is April 5 -> Karfreitag Apr 3, Ostermontag Apr 6, Fronleichnam Jun 4
+        self.assertIn("Karfreitag", skip_reason_for_date(date(2026, 4, 3)) or "")
+        self.assertIn("Ostermontag", skip_reason_for_date(date(2026, 4, 6)) or "")
+        self.assertIn("Fronleichnam", skip_reason_for_date(date(2026, 6, 4)) or "")
+        # Weekend (Sunday Dec 27, 2026)
+        self.assertIn("Sunday", skip_reason_for_date(date(2026, 12, 27)) or "")
+        # Regular workday (Monday Dec 28, 2026)
+        self.assertIsNone(skip_reason_for_date(date(2026, 12, 28)))
+
 
 if __name__ == "__main__":
     unittest.main()
